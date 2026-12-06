@@ -37,10 +37,8 @@ export const VIDEO_MENU_ENTRY = graphql(`
                 title {
                     romaji
                 }
-                images {
-                    nodes {
-                        ...extractImagesImage
-                    }
+                imagesV2 {
+                    ...extractImagesImage
                 }
             }
             song {

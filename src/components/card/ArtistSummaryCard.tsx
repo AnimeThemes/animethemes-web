@@ -9,10 +9,8 @@ export const ARTIST_SUMMARY_CARD_ARTIST = graphql(`
         name {
             main
         }
-        images {
-            nodes {
-                ...extractImagesImage
-            }
+        imagesV2 {
+            ...extractImagesImage
         }
     }
 `);
@@ -26,7 +24,7 @@ type ArtistSummaryCardProps = {
 export function ArtistSummaryCard({ artist: artistFragment, as, roles }: ArtistSummaryCardProps) {
     const artist = getFragmentData(ARTIST_SUMMARY_CARD_ARTIST, artistFragment);
 
-    const { smallCover } = extractImages(artist.images.nodes);
+    const { smallCover } = extractImages(artist.imagesV2);
 
     const description = (
         <SummaryCard.Description>

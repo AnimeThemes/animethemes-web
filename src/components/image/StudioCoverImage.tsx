@@ -16,10 +16,8 @@ const StyledImage = styled(FullWidthImage)`
 export const STUDIO_COVER_IMAGE_STUDIO = graphql(`
     fragment StudioCoverImageStudio on Studio {
         id
-        images {
-            nodes {
-                ...extractImagesImage
-            }
+        imagesV2 {
+            ...extractImagesImage
         }
         anime {
             nodes {
@@ -27,10 +25,8 @@ export const STUDIO_COVER_IMAGE_STUDIO = graphql(`
                 title {
                     romaji
                 }
-                images {
-                    nodes {
-                        ...extractImagesImage
-                    }
+                imagesV2 {
+                    ...extractImagesImage
                 }
             }
         }
@@ -43,7 +39,8 @@ interface StudioCoverImageProps extends ComponentPropsWithoutRef<typeof FullWidt
 
 export function StudioCoverImage({ studio: studioFragment, ...props }: StudioCoverImageProps) {
     const studio = getFragmentData(STUDIO_COVER_IMAGE_STUDIO, studioFragment);
-    const { largeCover } = extractImages(studio.images.nodes);
+
+    const { largeCover } = extractImages(studio.imagesV2);
 
     const [imageNotFound, setImageNotFound] = useState(!largeCover);
 
@@ -60,7 +57,7 @@ export function StudioCoverImage({ studio: studioFragment, ...props }: StudioCov
             ) : (
                 <MultiCoverImage
                     items={studio.anime.nodes.map((anime) => ({
-                        ...extractImages(anime.images.nodes),
+                        ...extractImages(anime.imagesV2),
                         name: anime.title.romaji,
                     }))}
                     {...props}

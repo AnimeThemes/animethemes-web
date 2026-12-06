@@ -130,10 +130,8 @@ export const FEATURED_THEME_ENTRY = graphql(`
             anime {
                 id
                 slug
-                images {
-                    nodes {
-                        ...extractImagesImage
-                    }
+                imagesV2 {
+                    ...extractImagesImage
                 }
             }
         }
@@ -210,7 +208,7 @@ function FeaturedThemeBackground({ entry, video, onPlay }: FeaturedThemeBackgrou
     const [featuredThemePreview] = useSetting(FeaturedThemePreview);
     const { canPlayVideo } = useCompatability();
     const [fallbackToCover, setFallbackToCover] = useState(false);
-    const { smallCover: featuredCover } = extractImages(entry.theme.anime.images.nodes);
+    const { smallCover: featuredCover } = extractImages(entry.theme.anime.imagesV2);
 
     const videoSlug = createVideoSlug(entry.theme, entry, video);
 
