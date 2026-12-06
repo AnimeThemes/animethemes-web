@@ -25,5 +25,5 @@ export function getSearchStatus({ data, previousData, error, loading, networkSta
 }
 
 export function getNextPage({ offset, first }: SearchPageInfo) {
-    return offset / first + 1;
+    return Math.floor(offset / first) + 2;
 }

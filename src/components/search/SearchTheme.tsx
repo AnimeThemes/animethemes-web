@@ -68,11 +68,21 @@ export function SearchTheme({ searchQuery }: SearchThemeProps) {
     const results = (result.data ?? result.previousData)?.search.themes;
 
     function loadMore() {
-        if (!results) {
-            return;
-        }
-
-        void result.fetchMore({ variables: { page: getNextPage(results.pageInfo) } });
+        if (!results) return;
+    
+        void result.fetchMore({
+            variables: { page: getNextPage(results.pageInfo) },
+            updateQuery: (prev, { fetchMoreResult: next }) => ({
+                ...next,
+                search: {
+                    ...next.search,
+                    themes: {
+                        ...next.search.themes,
+                        data: prev.search.themes.data.concat(next.search.themes.data)
+                    }
+                }
+            })
+        });
     }
 
     if (!searchQuery && filter.sortBy === null) {

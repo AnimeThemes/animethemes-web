@@ -63,11 +63,21 @@ export function SearchArtist({ searchQuery }: SearchArtistProps) {
     const results = (result.data ?? result.previousData)?.search.artists;
 
     function loadMore() {
-        if (!results) {
-            return;
-        }
-
-        void result.fetchMore({ variables: { page: getNextPage(results.pageInfo) } });
+        if (!results) return;
+    
+        void result.fetchMore({
+            variables: { page: getNextPage(results.pageInfo) },
+            updateQuery: (prev, { fetchMoreResult: next }) => ({
+                ...next,
+                search: {
+                    ...next.search,
+                    artists: {
+                        ...next.search.artists,
+                        data: prev.search.artists.data.concat(next.search.artists.data)
+                    }
+                }
+            })
+        });
     }
 
     if (!searchQuery && filter.sortBy === null) {

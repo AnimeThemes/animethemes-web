@@ -63,11 +63,21 @@ export function SearchStudio({ searchQuery }: SearchStudioProps) {
     const results = (result.data ?? result.previousData)?.search.studios;
 
     function loadMore() {
-        if (!results) {
-            return;
-        }
-
-        void result.fetchMore({ variables: { page: getNextPage(results.pageInfo) } });
+        if (!results) return;
+    
+        void result.fetchMore({
+            variables: { page: getNextPage(results.pageInfo) },
+            updateQuery: (prev, { fetchMoreResult: next }) => ({
+                ...next,
+                search: {
+                    ...next.search,
+                    studios: {
+                        ...next.search.studios,
+                        data: prev.search.studios.data.concat(next.search.studios.data)
+                    }
+                }
+            })
+        });
     }
 
     if (!searchQuery && filter.sortBy === null) {
