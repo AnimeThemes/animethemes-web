@@ -32,10 +32,8 @@ export const THEME_MENU_THEME = graphql(`
             title {
                 romaji
             }
-            images {
-                nodes {
-                    ...extractImagesImage
-                }
+            imagesV2 {
+                ...extractImagesImage
             }
         }
         song {

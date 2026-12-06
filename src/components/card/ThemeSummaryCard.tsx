@@ -74,10 +74,8 @@ export const THEME_SUMMARY_CARD_THEME = graphql(`
             title {
                 romaji
             }
-            images {
-                nodes {
-                    ...extractImagesImage
-                }
+            imagesV2 {
+                ...extractImagesImage
             }
         }
         song {
@@ -155,7 +153,7 @@ export function ThemeSummaryCard({
         return null;
     }
 
-    const { smallCover } = extractImages(anime.images.nodes);
+    const { smallCover } = extractImages(anime.imagesV2);
 
     const videoSlug = video ? createVideoSlug(theme, entry, video) : null;
     const href = videoSlug ? `/anime/${anime.slug}/${videoSlug}` : `/anime/${anime.slug}`;
