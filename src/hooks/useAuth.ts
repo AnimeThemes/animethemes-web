@@ -107,14 +107,13 @@ export default function useAuth() {
         `),
     );
 
-    async function login({ email, password, remember }: LoginOptions): Promise<Result<void, ValidationError<LoginOptions>>> {
+    async function login({ email, password }: LoginOptions): Promise<Result<void, ValidationError<LoginOptions>>> {
         try {
             await loginMutation({
                 variables: {
                     input: {
                         email,
                         password,
-                        remember,
                     },
                 },
             });
