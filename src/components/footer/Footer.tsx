@@ -61,17 +61,17 @@ export function Footer() {
         <StyledFooter>
             <StyledContainer>
                 <StyledLinkList>
-                    <FooterTextLink href="/about/guidelines">Guidelines</FooterTextLink>
-                    <FooterTextLink href="/about/faq">FAQ</FooterTextLink>
-                    <FooterTextLink href="/about/donate">Donate</FooterTextLink>
+                    <FooterTextLink href="https://api-docs.animethemes.moe/wiki/general/guidelines/">Guidelines</FooterTextLink>
+                    <FooterTextLink href="https://api-docs.animethemes.moe/wiki/general/faq/">FAQ</FooterTextLink>
+                    <FooterTextLink href="https://api-docs.animethemes.moe/wiki/general/donate/">Donate</FooterTextLink>
                     <FooterTextLink as="a" href="https://api-docs.animethemes.moe" target="_blank">
                         API Documentation
                     </FooterTextLink>
                 </StyledLinkList>
                 <StyledLinkList>
-                    <FooterTextLink href="/about/transparency">Transparency</FooterTextLink>
-                    <FooterTextLink href="/about/terms-of-service">Terms of Service</FooterTextLink>
-                    <FooterTextLink href="/about/privacy-policy">Privacy Policy</FooterTextLink>
+                    <FooterTextLink href="https://api-docs.animethemes.moe/wiki/general/transparency/">Transparency</FooterTextLink>
+                    <FooterTextLink href="https://api-docs.animethemes.moe/wiki/general/tos/">Terms of Service</FooterTextLink>
+                    <FooterTextLink href="https://api-docs.animethemes.moe/wiki/general/privacy-policy/">Privacy Policy</FooterTextLink>
                     <FooterTextLink as="a" href="mailto:admin@animethemes.moe">
                         Contact
                     </FooterTextLink>
