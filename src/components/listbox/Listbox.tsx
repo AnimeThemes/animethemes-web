@@ -24,6 +24,15 @@ const StyledListboxButton = styled(Button)`
         box-shadow: 0 0 0 2px ${theme.colors["text-primary"]};
     }
 `;
+
+const RequiredValue = styled.input`
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+`;
+
 const StyledListboxReset = styled.span`
     display: inline-block;
     isolation: isolate;
@@ -85,6 +94,7 @@ type ListboxProps = Omit<RadixSelect.SelectProps, "value" | "defaultValue" | "on
         ref?: RefObject<HTMLButtonElement>;
         resettable?: boolean;
         highlightNonDefault?: boolean;
+        "aria-label"?: string;
     };
 
 interface PropsNullable {
@@ -109,6 +119,8 @@ export function Listbox({
     nullable,
     resettable,
     highlightNonDefault,
+    required = false,
+    "aria-label": ariaLabel,
     children,
     ...props
 }: ListboxProps) {
@@ -122,15 +134,25 @@ export function Listbox({
     };
     const radixDefaultValue = defaultValue === null ? NULL_VALUE : defaultValue;
 
+    const portalContainer =
+        typeof document !== "undefined"
+            ? document.querySelector<HTMLElement>("dialog[open]")
+            : null;
+
     return (
         <RadixSelect.Root
             value={radixValue}
             onValueChange={radixOnValueChange}
             defaultValue={radixDefaultValue}
+            required={required && !nullable}
             {...props}
         >
             <RadixSelect.Trigger asChild ref={ref}>
-                <StyledListboxButton variant={highlightNonDefault && value !== defaultValue ? "primary" : undefined}>
+                <StyledListboxButton
+                    aria-label={ariaLabel}
+                    aria-required={required || undefined}
+                    variant={highlightNonDefault && value !== defaultValue ? "primary" : undefined}
+                >
                     <RadixSelect.Value />
                     <RadixSelect.Icon>
                         {resettable && radixDefaultValue && value !== defaultValue ? (
@@ -146,7 +168,19 @@ export function Listbox({
                     </RadixSelect.Icon>
                 </StyledListboxButton>
             </RadixSelect.Trigger>
-            <StyledListboxPopover>
+            {nullable && required && (
+                <RequiredValue
+                    type="text"
+                    aria-label={ariaLabel}
+                    tabIndex={-1}
+                    required
+                    disabled={props.disabled}
+                    form={props.form}
+                    value={value ?? ""}
+                    onChange={() => {}}
+                />
+            )}
+            <StyledListboxPopover container={portalContainer}>
                 <StyledListboxList
                     position="popper"
                     sideOffset={8}

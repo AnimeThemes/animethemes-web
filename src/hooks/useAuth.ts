@@ -47,16 +47,20 @@ const USE_AUTH_ME_QUERY = graphql(`
             id
             name
             email
-            roles {
-                id
-                name
+        }
+        permissions {
+            isModerator
+            canCreateSubmission {
+                allow
+                reason
             }
+            canRevalidatePages
         }
     }
 `);
 
 export default function useAuth() {
-    const { data } = useQuery(USE_AUTH_ME_QUERY);
+    const { data, loading: isLoading } = useQuery(USE_AUTH_ME_QUERY);
 
     const [registerMutation] = useMutation(
         graphql(`
@@ -286,6 +290,8 @@ export default function useAuth() {
 
     return {
         me: data?.me,
+        permissions: data?.permissions,
+        isLoading,
         register,
         login,
         updateUserInformation,

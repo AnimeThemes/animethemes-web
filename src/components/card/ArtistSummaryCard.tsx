@@ -9,10 +9,8 @@ export const ARTIST_SUMMARY_CARD_ARTIST = graphql(`
         name {
             main
         }
-        images {
-            nodes {
-                ...extractImagesImage
-            }
+        imagesV2 {
+            ...extractImagesImage
         }
     }
 `);
@@ -21,12 +19,13 @@ type ArtistSummaryCardProps = {
     artist: FragmentType<typeof ARTIST_SUMMARY_CARD_ARTIST>;
     as?: string | null;
     roles?: Array<string>;
+    linkToArtist?: boolean;
 };
 
-export function ArtistSummaryCard({ artist: artistFragment, as, roles }: ArtistSummaryCardProps) {
+export function ArtistSummaryCard({ artist: artistFragment, as, roles, linkToArtist = true }: ArtistSummaryCardProps) {
     const artist = getFragmentData(ARTIST_SUMMARY_CARD_ARTIST, artistFragment);
 
-    const { smallCover } = extractImages(artist.images.nodes);
+    const { smallCover } = extractImages(artist.imagesV2 ?? []);
 
     const description = (
         <SummaryCard.Description>
@@ -47,7 +46,7 @@ export function ArtistSummaryCard({ artist: artistFragment, as, roles }: ArtistS
             title={artist.name.main}
             description={description}
             image={smallCover}
-            to={`/artist/${artist.slug}`}
+            to={linkToArtist ? `/artist/${artist.slug}` : undefined}
         />
     );
 }

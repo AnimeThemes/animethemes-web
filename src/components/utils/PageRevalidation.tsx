@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/router";
 
 import { Text } from "@/components/text/Text";
@@ -10,8 +10,8 @@ interface PageRevalidationProps {
 
 export function PageRevalidation({ lastBuildAt, ...props }: PageRevalidationProps) {
     const router = useRouter();
-    const { me } = useAuth();
-    const canRevalidate = useMemo(() => me?.roles.some((role) => role.name == "Admin"), [me]);
+    const { permissions } = useAuth();
+    const canRevalidate = permissions?.canRevalidatePages ?? false;
 
     const [isRevalidating, setRevalidating] = useState(false);
 

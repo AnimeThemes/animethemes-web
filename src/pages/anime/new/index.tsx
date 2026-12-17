@@ -1,0 +1,783 @@
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import styled from "styled-components";
+import Link from "next/link";
+import { useRouter } from "next/router";
+
+import { skipToken, useApolloClient, useQuery } from "@apollo/client/react";
+
+import { LoginGate } from "@/components/auth/LoginGate";
+import { Column, Row } from "@/components/box/Flex";
+import { Button } from "@/components/button/Button";
+import { StudioSummaryCard } from "@/components/card/StudioSummaryCard";
+import { SummaryCard } from "@/components/card/SummaryCard";
+import { applyContentDeletes, type ContentDeletion } from "@/components/form/animeDeletes";
+import { resourceFormResource, toAnimeTarget, toResourceFields } from "@/components/form/animeEditorData";
+import { AnimeForm, type AnimeFormFields } from "@/components/form/AnimeForm";
+import {
+    type AnimeDraft,
+    type AnimeTarget,
+    applyAnimeUpserts,
+    buildAnimeUpserts,
+    type EditableEntity,
+    type UpsertProgress,
+} from "@/components/form/animeUpserts";
+import { ResourceForm, type ResourceFormFields } from "@/components/form/ResourceForm";
+import { SeriesForm, type SeriesFormFields } from "@/components/form/SeriesForm";
+import { StudioForm, type StudioFormFields } from "@/components/form/StudioForm";
+import { SynonymsForm, type SynonymsFormFields } from "@/components/form/SynonymsForm";
+import type { ThemeFields } from "@/components/form/themeFields";
+import { ThemesForm } from "@/components/form/ThemesForm";
+import { createRepeaterId, EntityRepeater, type EntityRepeaterItem } from "@/components/repeater/EntityRepeater";
+import { Repeater } from "@/components/repeater/Repeater";
+import { Text } from "@/components/text/Text";
+import { Busy } from "@/components/utils/Busy";
+import { getFragmentData, graphql } from "@/graphql/generated";
+import useAuth from "@/hooks/useAuth";
+import theme from "@/theme";
+
+export type SeriesFormItem = EditableEntity<SeriesFormFields>;
+export type StudioFormItem = EditableEntity<StudioFormFields>;
+
+export function getStaticProps() {
+    return { props: { contentMaxWidth: 1440 } };
+}
+
+const StyledForm = styled.form`
+    position: relative;
+`;
+
+const FormLayout = styled.div`
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    align-items: start;
+    gap: 40px;
+    width: 100%;
+
+    @media (max-width: 800px) {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 24px;
+    }
+`;
+
+const FormSidebar = styled(Column)`
+    --gap: 24px;
+
+    position: sticky;
+    top: 24px;
+
+    @media (max-width: 800px) {
+        position: static;
+    }
+`;
+
+const FormContent = styled(Column)`
+    --gap: 32px;
+
+    min-width: 0;
+`;
+
+const FormTab = styled.button<{ $active: boolean }>`
+    width: 100%;
+    padding: 12px 16px;
+    border: none;
+    border-radius: 4px;
+    background: ${({ $active }) => ($active ? "rgba(128, 128, 128, 0.1)" : "transparent")};
+    color: ${theme.colors["text"]};
+    font-weight: ${({ $active }) => ($active ? 600 : 400)};
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+        background: rgba(128, 128, 128, 0.15);
+    }
+`;
+
+export const FormRow = styled(Row)`
+    --gap: 16px;
+    --align-items: center;
+
+    width: 100%;
+`;
+
+export const FormSection = styled.div`
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+
+    padding: 24px;
+
+    color: ${theme.colors["text-disabled"]};
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 8px;
+`;
+
+const FormSectionTitle = styled(Text)`
+    font-size: 16px;
+    font-weight: 600;
+`;
+
+const tabs = ["General", "Themes", "Resources", "Series", "Studios"] as const;
+
+type FormTabType = (typeof tabs)[number];
+
+// Keep the old helper export for existing consumers, but generate real UUIDs.
+export function createLocalKey(): string {
+    return createRepeaterId();
+}
+
+const animeTargetQuery = graphql(`
+    query AnimePublicationTarget($slug: String!) {
+        anime(slug: $slug) {
+            id
+            title {
+                romaji
+                english
+                native
+            }
+            slug
+            year
+            season
+            format
+            synopsis
+            synonyms {
+                id
+                language
+                text
+            }
+            resourcesV2 {
+                ...ResourceFormResource
+            }
+            series {
+                edges {
+                    id
+                    node {
+                        id
+                        slug
+                        title {
+                            romaji
+                        }
+                    }
+                }
+            }
+            studios {
+                edges {
+                    id
+                    node {
+                        ...StudioSummaryCardStudio
+                        id
+                        slug
+                        name
+                    }
+                }
+            }
+            themes {
+                id
+                type
+                sequence
+                slug
+                group {
+                    id
+                    name
+                    slug
+                }
+                song {
+                    ...SongSummaryCardSong
+                    id
+                    title {
+                        romaji
+                        native
+                    }
+                    staff {
+                        id
+                        relevance
+                        alias
+                        as
+                        role
+                        artist {
+                            ...ArtistEditorArtist
+                        }
+                        member {
+                            ...ArtistEditorArtist
+                        }
+                    }
+                }
+                entries {
+                    id
+                    version
+                    episodes
+                    notes
+                    spoiler
+                    nsfw
+                }
+            }
+        }
+    }
+`);
+
+const searchSeriesQuery = graphql(`
+    query SearchSeriesForMutation($search: String!) {
+        search(search: $search) {
+            series {
+                data {
+                    id
+                    title {
+                        romaji
+                    }
+                    slug
+                }
+            }
+        }
+    }
+`);
+
+const searchStudioQuery = graphql(`
+    query SearchStudioForMutation($search: String!) {
+        search(search: $search) {
+            studios {
+                data {
+                    id
+                    name
+                    slug
+                    ...StudioSummaryCardStudio
+                }
+            }
+        }
+    }
+`);
+
+const studioResourcesQuery = graphql(`
+    query StudioEditorResources($slug: String!) {
+        studio(slug: $slug) {
+            id
+            resourcesV2 {
+                ...ResourceFormResource
+            }
+        }
+    }
+`);
+
+export default function AnimeFormPage() {
+    const router = useRouter();
+
+    const { me, permissions, isLoading: isAuthLoading } = useAuth();
+    const canManagePublishedEntities = permissions?.isModerator ?? false;
+    const canOpenEditor = canManagePublishedEntities || permissions?.canCreateSubmission.allow;
+
+    const slug = typeof router.query.anime === "string" ? router.query.anime : undefined;
+
+    const { data, loading, error } = useQuery(
+        animeTargetQuery,
+        me && canOpenEditor && slug ? { variables: { slug }, fetchPolicy: "no-cache" } : skipToken,
+    );
+
+    if (!router.isReady || (!me && isAuthLoading) || loading) {
+        return <Text role="status">Loading form…</Text>;
+    }
+
+    if (!me) {
+        return <LoginGate />;
+    }
+
+    if (!canOpenEditor) {
+        return (
+            <Text role="alert">
+                {permissions?.canCreateSubmission.reason ?? "You do not have permission to create a submission."}
+            </Text>
+        );
+    }
+
+    if (error) {
+        return <Text role="alert">{error.message}</Text>;
+    }
+
+    if (!slug) {
+        return <AnimeEditor key={`new:${me.id}`} canManagePublishedEntities={canManagePublishedEntities} />;
+    }
+
+    if (!data?.anime) {
+        return <Text role="alert">Anime not found.</Text>;
+    }
+
+    return (
+        <AnimeEditor
+            key={`${data.anime.id}:${me.id}`}
+            target={toAnimeTarget(data.anime)}
+            canManagePublishedEntities={canManagePublishedEntities}
+        />
+    );
+}
+
+interface AnimeEditorProps {
+    target?: AnimeTarget;
+    canManagePublishedEntities: boolean;
+}
+
+function useUnsavedChanges(dirty: boolean) {
+    const { events } = useRouter();
+    const savedRef = useRef(false);
+
+    useEffect(() => {
+        if (!dirty) {
+            return;
+        }
+
+        const currentUrl = new URL(window.location.href);
+        const historyState = window.history.state;
+        const message = "Unsaved changes. Leave this page?";
+        const cancelled = Object.assign(new Error(message), { cancelled: true });
+
+        function warnBeforeUnload(event: BeforeUnloadEvent) {
+            if (!savedRef.current) {
+                event.preventDefault();
+                event.returnValue = true;
+            }
+        }
+
+        function confirmNavigation(href: string, options: { shallow: boolean }) {
+            const next = new URL(href, currentUrl);
+
+            if (savedRef.current || (next.pathname === currentUrl.pathname && next.search === currentUrl.search)) {
+                return;
+            }
+            if (window.confirm(message)) {
+                return;
+            }
+            if (window.location.pathname !== currentUrl.pathname || window.location.search !== currentUrl.search) {
+                // Back and Forward update the address before Next starts routing.
+                window.history.pushState(historyState, "", currentUrl.href);
+            }
+
+            events.emit("routeChangeError", cancelled, href, options);
+            throw cancelled;
+        }
+
+        function ignoreCancelledNavigation(event: PromiseRejectionEvent) {
+            if (event.reason === cancelled) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+            }
+        }
+
+        events.on("routeChangeStart", confirmNavigation);
+        window.addEventListener("beforeunload", warnBeforeUnload);
+        window.addEventListener("unhandledrejection", ignoreCancelledNavigation, true);
+
+        return () => {
+            events.off("routeChangeStart", confirmNavigation);
+            window.removeEventListener("beforeunload", warnBeforeUnload);
+            window.removeEventListener("unhandledrejection", ignoreCancelledNavigation, true);
+        };
+    }, [dirty, events]);
+
+    return () => {
+        savedRef.current = true;
+    };
+}
+
+function AnimeEditor({ target: loadedTarget, canManagePublishedEntities }: AnimeEditorProps) {
+    const [target] = useState(loadedTarget);
+    const router = useRouter();
+    const client = useApolloClient();
+    const progress = useRef<UpsertProgress>(new Map());
+    const completedDeletes = useRef(new Set<string>());
+    const publishing = useRef(false);
+    const [busy, setBusy] = useState(false);
+    const [published, setPublished] = useState(false);
+    const [validationRequest, setValidationRequest] = useState<{
+        field: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+    }>();
+    const [error, setError] = useState<string>();
+    const [status, setStatus] = useState<string>();
+    const [savedDestination, setSavedDestination] = useState<string>();
+    const [deletions, setDeletions] = useState<Array<ContentDeletion>>([]);
+    const [themes, setThemes] = useState<Array<ThemeFields>>(target?.draft.themes ?? []);
+    const [activeTab, setActiveTab] = useState<FormTabType>("General");
+
+    const [animeFields, setAnimeFields] = useState<AnimeFormFields>(
+        target?.draft.anime ?? {
+            title: {
+                romaji: "",
+                english: "",
+                native: "",
+            },
+            slug: "",
+            season: null,
+            year: null,
+            format: null,
+            synopsis: "",
+        },
+    );
+
+    const [synonyms, setSynonyms] = useState<Array<SynonymsFormFields>>(target?.draft.synonyms ?? []);
+    const [resources, setResources] = useState<Array<ResourceFormFields>>(target?.draft.resources ?? []);
+    const [series, setSeries] = useState<Array<EntityRepeaterItem<SeriesFormItem>>>(target?.draft.series ?? []);
+    const [studios, setStudios] = useState<Array<EntityRepeaterItem<StudioFormItem>>>(target?.draft.studios ?? []);
+
+    useEffect(() => {
+        validationRequest?.field.reportValidity();
+    }, [validationRequest]);
+
+    const searchSeries = async (search: string): Promise<Array<SeriesFormItem>> => {
+        const { data } = await client.query({
+            query: searchSeriesQuery,
+            variables: {
+                search: search.trim(),
+            },
+            fetchPolicy: "network-only",
+        });
+
+        return (data?.search?.series?.data ?? []).flatMap((item) => (item ? [{ ...item, original: item }] : []));
+    };
+
+    const searchStudios = async (search: string): Promise<Array<StudioFormItem>> => {
+        const { data } = await client.query({
+            query: searchStudioQuery,
+            variables: {
+                search: search.trim(),
+            },
+            fetchPolicy: "network-only",
+        });
+
+        return (data?.search?.studios?.data ?? []).flatMap((item) => (item ? [{ ...item, original: item }] : []));
+    };
+
+    async function loadStudioResources(studio: StudioFormItem): Promise<StudioFormItem> {
+        if (studio.id === undefined || studio.resources !== undefined) {
+            return studio;
+        }
+
+        const { data } = await client.query({
+            query: studioResourcesQuery,
+            variables: { slug: studio.original?.slug ?? studio.slug },
+            fetchPolicy: "no-cache",
+        });
+
+        if (data?.studio?.id !== studio.id) {
+            throw new Error("Studio not found.");
+        }
+
+        return {
+            ...studio,
+            resources: getFragmentData(resourceFormResource, data.studio.resourcesV2).map(toResourceFields),
+        };
+    }
+
+    const draft: AnimeDraft = { anime: animeFields, themes, synonyms, resources, series, studios };
+    const draftSnapshot = JSON.stringify(draft);
+    const [initialDraft] = useState(draftSnapshot);
+    const pendingDeletes: Array<ContentDeletion> = [
+        ...deletions,
+        ...studios.flatMap(({ entity }) =>
+            (entity.removedResourceIds ?? []).map((id) => ({ kind: "resource" as const, id })),
+        ),
+    ];
+    const markSaved = useUnsavedChanges(!published && (draftSnapshot !== initialDraft || pendingDeletes.length > 0));
+
+    function queueDelete(kind: ContentDeletion["kind"], publishedId: number | undefined, upsertKey: string) {
+        if (!canManagePublishedEntities) {
+            return;
+        }
+
+        const id = publishedId ?? progress.current.get(upsertKey)?.id;
+
+        if (id === undefined) {
+            return;
+        }
+
+        setDeletions((current) =>
+            current.some((item) => item.kind === kind && item.id === id) ? current : [...current, { kind, id }],
+        );
+    }
+
+    function restorePublishedLink<TEntity extends { id?: number }>(
+        kind: "animeSeries" | "animeStudio",
+        entity: TEntity,
+        original: Array<EntityRepeaterItem<TEntity>> | undefined,
+    ) {
+        if (!canManagePublishedEntities || entity.id === undefined) {
+            return;
+        }
+
+        const row = original?.find((item) => item.entity.id === entity.id);
+        const linkId = row?.linkId;
+
+        if (linkId === undefined || completedDeletes.current.has(`${kind}:${linkId}`)) {
+            return;
+        }
+        if (!deletions.some((item) => item.kind === kind && item.id === linkId)) {
+            return;
+        }
+
+        setDeletions((current) => current.filter((item) => item.kind !== kind || item.id !== linkId));
+        return row;
+    }
+
+    async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (publishing.current || published) {
+            return;
+        }
+        setError(undefined);
+        setStatus(undefined);
+
+        const invalidField = event.currentTarget.querySelector<
+            HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+        >("input:invalid, select:invalid, textarea:invalid");
+
+        if (invalidField) {
+            const editorTab = invalidField.closest<HTMLElement>("[data-form-tab]")?.dataset.formTab;
+            const tab = tabs.find((candidate) => candidate === editorTab);
+            const panel = invalidField.closest<HTMLElement>('[role="tabpanel"]');
+            const triggerId = panel?.hidden ? panel.getAttribute("aria-labelledby") : null;
+
+            // Reveal hidden controls before the browser focuses the invalid field.
+            if (tab) {
+                setActiveTab(tab);
+            }
+            if (triggerId) {
+                document.getElementById(triggerId)?.click();
+            }
+
+            setValidationRequest({ field: invalidField });
+            return;
+        }
+
+        publishing.current = true;
+        setBusy(true);
+        try {
+            if (!canManagePublishedEntities && pendingDeletes.length) {
+                throw new Error("Only moderators can remove published records or links.");
+            }
+
+            const steps = buildAnimeUpserts(draft, target, !canManagePublishedEntities);
+            const result = await applyAnimeUpserts(client, steps, progress.current, !canManagePublishedEntities);
+
+            if (canManagePublishedEntities) {
+                await applyContentDeletes(client, pendingDeletes, completedDeletes.current);
+            }
+            markSaved();
+            setStatus(result.isSubmission ? "Submission saved for review." : "Anime saved.");
+            setPublished(true);
+            const slug = result.isSubmission ? target?.draft.anime.slug : draft.anime.slug.trim();
+            const destination = slug ? `/anime/${encodeURIComponent(slug)}` : "/";
+            void router
+                .replace(destination)
+                .then((navigated) => {
+                    if (!navigated) {
+                        setSavedDestination(destination);
+                    }
+                })
+                .catch(() => setSavedDestination(destination));
+        } catch (error) {
+            const message = error instanceof Error ? error.message : "Unable to save the anime.";
+            setError(
+                progress.current.size ? `${message} Earlier changes were saved. Retry will reuse their IDs.` : message,
+            );
+        } finally {
+            publishing.current = false;
+            setBusy(false);
+        }
+    }
+
+    return (
+        <>
+            <StyledForm noValidate onSubmit={(event) => void handleSubmit(event)}>
+                <FormLayout>
+                    <FormSidebar>
+                        <Row $wrap style={{ "--gap": "8px", "--justify-content": "flex-end" }}>
+                            <Button type="submit" variant="primary" disabled={busy || published}>
+                                <Busy isBusy={busy}>Save</Busy>
+                            </Button>
+                        </Row>
+
+                        {status && <Text role="status">{status}</Text>}
+                        {savedDestination && (
+                            <Text as={Link} href={savedDestination} link>
+                                {savedDestination === "/" ? "Go to homepage" : "Go to anime"}
+                            </Text>
+                        )}
+                        {error && <Text role="alert">{error}</Text>}
+                        {canManagePublishedEntities && !published && pendingDeletes.length > 0 && (
+                            <Text role="status">Removals pending on save: {pendingDeletes.length}</Text>
+                        )}
+                        <Column style={{ "--gap": "4px" }}>
+                            {tabs.map((tab) => (
+                                <FormTab
+                                    key={tab}
+                                    type="button"
+                                    $active={activeTab === tab}
+                                    onClick={() => setActiveTab(tab)}
+                                >
+                                    {tab}
+                                </FormTab>
+                            ))}
+                        </Column>
+                    </FormSidebar>
+                    <FormContent
+                        as="fieldset"
+                        disabled={busy || published}
+                        style={{ margin: 0, padding: 0, border: 0 }}
+                    >
+                        <div data-form-tab="General" hidden={activeTab !== "General"}>
+                            <FormContent>
+                                <FormSection>
+                                    <FormSectionTitle>Anime</FormSectionTitle>
+                                    <AnimeForm value={animeFields} setValue={setAnimeFields} />
+                                </FormSection>
+                                <FormSection>
+                                    <Repeater<SynonymsFormFields>
+                                        header={<FormSectionTitle>Synonyms</FormSectionTitle>}
+                                        value={synonyms}
+                                        canRemove={(item) =>
+                                            canManagePublishedEntities || item.publishedId === undefined
+                                        }
+                                        onRemove={(item) =>
+                                            queueDelete("synonym", item.publishedId, `synonym:${item.id}`)
+                                        }
+                                        onChange={setSynonyms}
+                                        getKey={(item) => item.id}
+                                        createItem={() => ({
+                                            id: createLocalKey(),
+                                            language: "",
+                                            text: "",
+                                        })}
+                                        addLabel="Add Synonym"
+                                        removeLabel="Delete Synonym"
+                                        renderItem={(item, update) => <SynonymsForm value={item} setValue={update} />}
+                                    />
+                                </FormSection>
+                            </FormContent>
+                        </div>
+                        <div data-form-tab="Themes" hidden={activeTab !== "Themes"}>
+                            <ThemesForm
+                                value={themes}
+                                onChange={setThemes}
+                                canManagePublishedEntities={canManagePublishedEntities}
+                                deletedSongIds={deletions.filter((item) => item.kind === "song").map((item) => item.id)}
+                                deletedStaffIds={deletions
+                                    .filter((item) => item.kind === "songStaff")
+                                    .map((item) => item.id)}
+                                onDelete={queueDelete}
+                            />
+                        </div>
+                        {activeTab === "Resources" && (
+                            <FormSection>
+                                <Repeater<ResourceFormFields>
+                                    header={<FormSectionTitle>Resources</FormSectionTitle>}
+                                    value={resources}
+                                    canRemove={(item) => canManagePublishedEntities || item.publishedId === undefined}
+                                    onRemove={(item) =>
+                                        queueDelete("resource", item.publishedId, `resource:${item.id}`)
+                                    }
+                                    onChange={setResources}
+                                    getKey={(item) => item.id}
+                                    createItem={() => ({
+                                        id: createLocalKey(),
+                                        site: null,
+                                        link: "",
+                                        external_id: null,
+                                        as: "",
+                                    })}
+                                    addLabel="Add Resource"
+                                    removeLabel="Delete Resource"
+                                    renderItem={(item, update) => <ResourceForm value={item} setValue={update} />}
+                                />
+                            </FormSection>
+                        )}
+                        {activeTab === "Series" && (
+                            <FormSection>
+                                <EntityRepeater<SeriesFormItem, SeriesFormFields>
+                                    header={<FormSectionTitle>Series</FormSectionTitle>}
+                                    entityLabel="Series"
+                                    value={series}
+                                    onChange={setSeries}
+                                    canDetachPublished={canManagePublishedEntities}
+                                    onDetach={(item) =>
+                                        queueDelete("animeSeries", item.linkId, `anime-series:${item.id}`)
+                                    }
+                                    restoreLink={(entity) =>
+                                        restorePublishedLink("animeSeries", entity, target?.draft.series)
+                                    }
+                                    search={searchSeries}
+                                    getResultKey={(item) => item.id ?? item.slug}
+                                    getResultLabel={(item) => item.title.romaji}
+                                    renderResult={(item) => (
+                                        <SummaryCard
+                                            title={item.title.romaji}
+                                            description={item.slug}
+                                            to={`/series/${item.slug}`}
+                                        />
+                                    )}
+                                    renderSaved={(item) => (
+                                        <SummaryCard
+                                            title={item.title.romaji}
+                                            description={item.slug}
+                                            to={`/series/${item.slug}`}
+                                        />
+                                    )}
+                                    renderDraft={(draft) => (
+                                        <SummaryCard title={draft.title.romaji} description={draft.slug} />
+                                    )}
+                                    initialDraft={() => ({
+                                        title: {
+                                            romaji: "",
+                                        },
+                                        slug: "",
+                                    })}
+                                    isDraftValid={(draft) => Boolean(draft.title.romaji.trim() && draft.slug.trim())}
+                                    renderFields={(draft, setDraft) => <SeriesForm value={draft} setValue={setDraft} />}
+                                    onSave={async (draft, id) => ({ ...draft, id, dirty: true })}
+                                />
+                            </FormSection>
+                        )}
+                        {activeTab === "Studios" && (
+                            <FormSection>
+                                <EntityRepeater<StudioFormItem, StudioFormFields>
+                                    header={<FormSectionTitle>Studios</FormSectionTitle>}
+                                    entityLabel="Studio"
+                                    value={studios}
+                                    onChange={setStudios}
+                                    canDetachPublished={canManagePublishedEntities}
+                                    onDetach={(item) =>
+                                        queueDelete("animeStudio", item.linkId, `anime-studio:${item.id}`)
+                                    }
+                                    restoreLink={(entity) =>
+                                        restorePublishedLink("animeStudio", entity, target?.draft.studios)
+                                    }
+                                    search={searchStudios}
+                                    loadEditDraft={loadStudioResources}
+                                    getResultKey={(item) => item.id ?? item.slug}
+                                    getResultLabel={(item) => item.name}
+                                    renderResult={(item) => <StudioSummaryCard studio={item} />}
+                                    renderSaved={(item) => (
+                                        <StudioSummaryCard studio={item} linkToStudio={item.id !== undefined} />
+                                    )}
+                                    renderDraft={(draft) => <StudioSummaryCard studio={draft} linkToStudio={false} />}
+                                    initialDraft={() => ({
+                                        name: "",
+                                        slug: "",
+                                        resources: [],
+                                    })}
+                                    isDraftValid={(draft) => Boolean(draft.name.trim() && draft.slug.trim())}
+                                    renderFields={(draft, setDraft) => (
+                                        <StudioForm
+                                            value={draft}
+                                            setValue={setDraft}
+                                            withResources
+                                            canDeletePublishedResources={canManagePublishedEntities}
+                                        />
+                                    )}
+                                    onSave={async (draft, id) => ({ ...draft, id, dirty: true })}
+                                />
+                            </FormSection>
+                        )}
+                    </FormContent>
+                </FormLayout>
+            </StyledForm>
+        </>
+    );
+}

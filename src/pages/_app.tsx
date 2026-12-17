@@ -61,12 +61,13 @@ const StyledWrapper = styled(Column)`
     min-height: 100dvh;
 `;
 
-const StyledContainer = styled(Container)`
+const StyledContainer = styled(Container)<{ $maxWidth?: number }>`
     display: flex;
     flex-direction: column;
 
     margin-bottom: 32px;
     gap: 24px;
+    ${({ $maxWidth }) => ($maxWidth === undefined ? undefined : `max-width: ${$maxWidth}px;`)}
 `;
 
 const StyledFullWidthContainer = styled(Container)`
@@ -77,6 +78,7 @@ const StyledFullWidthContainer = styled(Container)`
 
 type PageProps = SharedPageProps & {
     isFullWidthPage?: boolean;
+    contentMaxWidth?: number;
     isSearch?: boolean;
 } & ({ isVideoPage?: never } | VideoPageProps) &
     ({ isYearOrSeasonPage?: never } | (YearDetailPageProps | SeasonDetailPageProps));
@@ -274,7 +276,7 @@ export default function MyApp({ Component, pageProps }: AppProps<PageProps>) {
                 {!pageProps.isFullWidthPage ? <Navigation /> : null}
                 {!pageProps.isVideoPage ? (
                     <>
-                        <Container>
+                        <Container $maxWidth={pageProps.contentMaxWidth}>
                             {pageProps.isYearOrSeasonPage && <SeasonNavigation {...pageProps} />}
                             {pageProps.isSearch && <SearchNavigation />}
                             {STAGING ? (
