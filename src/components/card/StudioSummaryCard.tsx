@@ -12,10 +12,8 @@ export const STUDIO_SUMMARY_CARD_STUDIO = graphql(`
         id
         slug
         name
-        images {
-            nodes {
-                ...extractImagesImage
-            }
+        imagesV2 {
+            ...extractImagesImage
         }
     }
 `);
@@ -45,7 +43,7 @@ export function StudioSummaryCard({ studio: studioFragment, linkToStudio = true 
             title={studio.name}
             description="Studio"
             to={linkToStudio ? `/studio/${studio.slug}` : undefined}
-            image={extractImages(studio.images?.nodes ?? []).largeCover}
+            image={extractImages(studio.imagesV2 ?? []).largeCover}
             imageProps={{
                 $objectFit: "contain",
                 $backgroundColor: backgroundColor,
