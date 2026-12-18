@@ -18,6 +18,7 @@ import {
     type AnimeTarget,
     applyAnimeUpserts,
     buildAnimeUpserts,
+    type ContentUpsert,
     type EditableEntity,
     type UpsertProgress,
 } from "@/components/form/animeUpserts";
@@ -25,6 +26,7 @@ import { ResourceForm, type ResourceFormFields } from "@/components/form/Resourc
 import { SeriesForm, type SeriesFormFields } from "@/components/form/SeriesForm";
 import { StudioForm, type StudioFormFields } from "@/components/form/StudioForm";
 import { SynonymsForm, type SynonymsFormFields } from "@/components/form/SynonymsForm";
+import { TextArea } from "@/components/form/TextArea";
 import type { ThemeFields } from "@/components/form/themeFields";
 import { ThemesForm } from "@/components/form/ThemesForm";
 import { createRepeaterId, EntityRepeater, type EntityRepeaterItem } from "@/components/repeater/EntityRepeater";
@@ -393,6 +395,8 @@ function AnimeEditor({ target: loadedTarget, canManagePublishedEntities }: Anime
     const [error, setError] = useState<string>();
     const [status, setStatus] = useState<string>();
     const [savedDestination, setSavedDestination] = useState<string>();
+    const [submissionSources, setSubmissionSources] = useState("");
+    const [submissionSteps, setSubmissionSteps] = useState<Array<ContentUpsert>>();
     const [deletions, setDeletions] = useState<Array<ContentDeletion>>([]);
     const [themes, setThemes] = useState<Array<ThemeFields>>(target?.draft.themes ?? []);
     const [activeTab, setActiveTab] = useState<FormTabType>("General");
@@ -475,7 +479,10 @@ function AnimeEditor({ target: loadedTarget, canManagePublishedEntities }: Anime
             (entity.removedResourceIds ?? []).map((id) => ({ kind: "resource" as const, id })),
         ),
     ];
-    const markSaved = useUnsavedChanges(!published && (draftSnapshot !== initialDraft || pendingDeletes.length > 0));
+    const markSaved = useUnsavedChanges(
+        !published &&
+            (draftSnapshot !== initialDraft || pendingDeletes.length > 0 || !!submissionSources || !!submissionSteps),
+    );
 
     function queueDelete(kind: ContentDeletion["kind"], publishedId: number | undefined, upsertKey: string) {
         if (!canManagePublishedEntities) {
@@ -528,7 +535,7 @@ function AnimeEditor({ target: loadedTarget, canManagePublishedEntities }: Anime
             HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
         >("input:invalid, select:invalid, textarea:invalid");
 
-        if (invalidField) {
+        if (invalidField && !submissionSteps) {
             const editorTab = invalidField.closest<HTMLElement>("[data-form-tab]")?.dataset.formTab;
             const tab = tabs.find((candidate) => candidate === editorTab);
             const panel = invalidField.closest<HTMLElement>('[role="tabpanel"]');
@@ -548,21 +555,31 @@ function AnimeEditor({ target: loadedTarget, canManagePublishedEntities }: Anime
 
         publishing.current = true;
         setBusy(true);
+        let steps = submissionSteps;
+
         try {
             if (!canManagePublishedEntities && pendingDeletes.length) {
                 throw new Error("Only moderators can remove published records or links.");
             }
 
-            const steps = buildAnimeUpserts(draft, target, !canManagePublishedEntities);
+            steps ??= buildAnimeUpserts(draft, target, !canManagePublishedEntities, submissionSources);
             const result = await applyAnimeUpserts(client, steps, progress.current, !canManagePublishedEntities);
 
             if (canManagePublishedEntities) {
                 await applyContentDeletes(client, pendingDeletes, completedDeletes.current);
             }
             markSaved();
-            setStatus(result.isSubmission ? "Submission saved for review." : "Anime saved.");
             setPublished(true);
-            const slug = result.isSubmission ? target?.draft.anime.slug : draft.anime.slug.trim();
+
+            if (result.isSubmission) {
+                setStatus(`Submission #${result.id} sent for review.`);
+                const slug = target?.draft.anime.slug;
+                setSavedDestination(slug ? `/anime/${encodeURIComponent(slug)}` : "/anime");
+                return;
+            }
+
+            setStatus("Anime saved.");
+            const slug = draft.anime.slug.trim();
             const destination = slug ? `/anime/${encodeURIComponent(slug)}` : "/";
             void router
                 .replace(destination)
@@ -574,6 +591,14 @@ function AnimeEditor({ target: loadedTarget, canManagePublishedEntities }: Anime
                 .catch(() => setSavedDestination(destination));
         } catch (error) {
             const message = error instanceof Error ? error.message : "Unable to save the anime.";
+            const submissionId = !canManagePublishedEntities ? progress.current.get("anime")?.id : undefined;
+
+            if (submissionId !== undefined && steps) {
+                setSubmissionSteps(steps);
+                setError(`${message} Submission #${submissionId} is incomplete. Retry to continue sending it.`);
+                return;
+            }
+
             setError(
                 progress.current.size ? `${message} Earlier changes were saved. Retry will reuse their IDs.` : message,
             );
@@ -619,9 +644,24 @@ function AnimeEditor({ target: loadedTarget, canManagePublishedEntities }: Anime
                     </FormSidebar>
                     <FormContent
                         as="fieldset"
-                        disabled={busy || published}
+                        disabled={busy || published || !!submissionSteps}
                         style={{ margin: 0, padding: 0, border: 0 }}
                     >
+                        {!canManagePublishedEntities && (
+                            <FormSection>
+                                <FormSectionTitle as="label" htmlFor="submission-sources">
+                                    Sources
+                                </FormSectionTitle>
+                                <TextArea
+                                    id="submission-sources"
+                                    value={submissionSources}
+                                    onChange={(event) => setSubmissionSources(event.target.value)}
+                                    placeholder="Links or references supporting your submission"
+                                    rows={4}
+                                    required={true}
+                                />
+                            </FormSection>
+                        )}
                         <div data-form-tab="General" hidden={activeTab !== "General"}>
                             <FormContent>
                                 <FormSection>
@@ -696,6 +736,7 @@ function AnimeEditor({ target: loadedTarget, canManagePublishedEntities }: Anime
                                     value={series}
                                     onChange={setSeries}
                                     canDetachPublished={canManagePublishedEntities}
+                                    canEditPublished={canManagePublishedEntities}
                                     onDetach={(item) =>
                                         queueDelete("animeSeries", item.linkId, `anime-series:${item.id}`)
                                     }
@@ -742,6 +783,7 @@ function AnimeEditor({ target: loadedTarget, canManagePublishedEntities }: Anime
                                     value={studios}
                                     onChange={setStudios}
                                     canDetachPublished={canManagePublishedEntities}
+                                    canEditPublished={canManagePublishedEntities}
                                     onDetach={(item) =>
                                         queueDelete("animeStudio", item.linkId, `anime-studio:${item.id}`)
                                     }

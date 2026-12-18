@@ -27,10 +27,6 @@ const contentUpserts = {
         mutation SaveSeries($id: Int, $input: SaveSeriesInput!) {
             saveSeries(id: $id, input: $input) {
                 id
-                title {
-                    romaji
-                }
-                slug
             }
         }
     `),
@@ -38,9 +34,6 @@ const contentUpserts = {
         mutation SaveStudio($id: Int, $input: SaveStudioInput!) {
             saveStudio(id: $id, input: $input) {
                 id
-                name
-                slug
-                ...StudioSummaryCardStudio
             }
         }
     `),
@@ -83,7 +76,6 @@ const contentUpserts = {
         mutation SaveTheme($id: Int, $input: SaveThemeInput!) {
             saveTheme(id: $id, input: $input) {
                 id
-                slug
             }
         }
     `),
@@ -245,7 +237,12 @@ function editedResources(resources: Array<ResourceFormFields> = []) {
     );
 }
 
-function buildSteps(draft: AnimeDraft, publishedAnimeId?: number, isSubmission = false): Array<ContentUpsert> {
+function buildSteps(
+    draft: AnimeDraft,
+    publishedAnimeId?: number,
+    isSubmission = false,
+    submissionSources = "",
+): Array<ContentUpsert> {
     const { anime, themes, synonyms, resources, series, studios } = draft;
 
     const steps = new Map<string, ContentUpsert>();
@@ -263,16 +260,15 @@ function buildSteps(draft: AnimeDraft, publishedAnimeId?: number, isSubmission =
             ? changedFields(artistInput(artist), artistInput(artist.original))
             : artistInput(artist);
 
-        if (artist.id !== undefined && !resources.length && (!artist.original || !Object.keys(input).length)) {
-            return artist.id;
-        }
-
-        const artistId = add({
-            operation: "saveArtist",
-            key: `artist:${artist.id ?? artist.localId}`,
-            id: artist.id,
-            input: artist.id !== undefined && !artist.original ? {} : input,
-        });
+        const artistId =
+            artist.id !== undefined && (!artist.original || !Object.keys(input).length)
+                ? artist.id
+                : add({
+                      operation: "saveArtist",
+                      key: `artist:${artist.id ?? artist.localId}`,
+                      id: artist.id,
+                      input,
+                  });
 
         for (const resource of resources) {
             add(resourceStep(resource, { artist: artistId }));
@@ -285,7 +281,10 @@ function buildSteps(draft: AnimeDraft, publishedAnimeId?: number, isSubmission =
         operation: "saveAnime",
         key: "anime",
         id: publishedAnimeId,
-        input: animeInput(anime),
+        input: {
+            ...animeInput(anime),
+            ...(isSubmission ? { submissionSources: submissionSources.trim() } : {}),
+        },
     });
 
     for (const synonym of synonyms) {
@@ -322,7 +321,8 @@ function buildSteps(draft: AnimeDraft, publishedAnimeId?: number, isSubmission =
         const input = entity.original && linkId === undefined ? changedFields(full, toInput(entity.original)) : full;
 
         const seriesId =
-            entity.id !== undefined && linkId === undefined && (!entity.dirty || !Object.keys(input).length)
+            entity.id !== undefined &&
+            (isSubmission || (linkId === undefined && (!entity.dirty || !Object.keys(input).length)))
                 ? entity.id
                 : add({
                       operation: "saveSeries",
@@ -342,7 +342,8 @@ function buildSteps(draft: AnimeDraft, publishedAnimeId?: number, isSubmission =
         const input = entity.original && linkId === undefined ? changedFields(full, toInput(entity.original)) : full;
 
         const studioId =
-            entity.id !== undefined && linkId === undefined && (!entity.dirty || !Object.keys(input).length)
+            entity.id !== undefined &&
+            (isSubmission || (linkId === undefined && (!entity.dirty || !Object.keys(input).length)))
                 ? entity.id
                 : add({
                       operation: "saveStudio",
@@ -353,7 +354,7 @@ function buildSteps(draft: AnimeDraft, publishedAnimeId?: number, isSubmission =
 
         add({ operation: "saveAnimeStudio", key: `anime-studio:${id}`, id: linkId, input: { animeId, studioId } });
 
-        for (const resource of editedResources(entity.resources)) {
+        for (const resource of isSubmission && entity.id !== undefined ? [] : editedResources(entity.resources)) {
             add(resourceStep(resource, { studio: studioId }));
         }
     }
@@ -496,14 +497,19 @@ const submissionParent: Partial<Record<Operation, string>> = {
     saveResource: "entity",
 };
 
-export function buildAnimeUpserts(draft: AnimeDraft, target?: AnimeTarget, isSubmission = false): Array<ContentUpsert> {
-    const steps = buildSteps(draft, target?.id, isSubmission);
+export function buildAnimeUpserts(
+    draft: AnimeDraft,
+    target?: AnimeTarget,
+    isSubmission = false,
+    submissionSources = "",
+): Array<ContentUpsert> {
+    const steps = buildSteps(draft, target?.id, isSubmission, submissionSources);
 
     if (!target) {
         return steps;
     }
 
-    const originals = new Map(buildSteps(target.draft, target.id).map((step) => [step.key, step]));
+    const originals = new Map(buildSteps(target.draft, target.id, isSubmission).map((step) => [step.key, step]));
     const patches = new Map<string, object>();
 
     for (const step of steps) {
@@ -548,14 +554,6 @@ export function buildAnimeUpserts(draft: AnimeDraft, target?: AnimeTarget, isSub
         let patch = patches.get(step.key);
 
         if (isSubmission) {
-            if (step.operation === "saveAnimeSeries" || step.operation === "saveAnimeStudio") {
-                const entity = step.operation === "saveAnimeSeries" ? step.input.seriesId : step.input.studioId;
-
-                if (entity && typeof entity === "object" && patches.has(entity.ref)) {
-                    patch = step.input;
-                }
-            }
-
             const parent = submissionParent[step.operation];
 
             if (patch && parent) {
@@ -573,15 +571,24 @@ type SaveVariables = { id?: number; input: object };
 export type UpsertProgress = Map<string, { id: number; publishedId?: number; input: string }>;
 
 const submissionFields: Partial<Record<string, string>> = {
-    animeId: "submissionAnimeId",
-    artistId: "submissionArtistId",
-    groupId: "submissionGroupId",
-    memberId: "submissionMemberId",
-    seriesId: "submissionSeriesId",
-    songId: "submissionSongId",
-    studioId: "submissionStudioId",
-    themeId: "submissionThemeId",
+    artistId: "artistSubmissionId",
+    groupId: "groupSubmissionId",
+    memberId: "memberSubmissionId",
+    seriesId: "seriesSubmissionId",
+    songId: "songSubmissionId",
+    studioId: "studioSubmissionId",
+    themeId: "themeSubmissionId",
 };
+
+const submissionComparisons = new Set<Operation>([
+    "saveTheme",
+    "saveEntry",
+    "saveSongStaff",
+    "saveResource",
+    "saveSynonym",
+    "saveAnimeSeries",
+    "saveAnimeStudio",
+]);
 
 export async function applyAnimeUpserts(
     client: ApolloClient,
@@ -628,7 +635,12 @@ async function applyUpserts(
                             throw new Error(`Missing result for ${reference.ref}.`);
                         }
 
-                        return [["submissionEntity", { [owner]: saved.id }]];
+                        return saved.publishedId === undefined
+                            ? [["submissionEntity", { [owner]: saved.id }]]
+                            : [
+                                  ["entity", { [owner]: saved.publishedId }],
+                                  ["submissionEntity", { [owner]: saved.id }],
+                              ];
                     }
                 }
 
@@ -644,6 +656,12 @@ async function applyUpserts(
 
                 if (!isSubmission) {
                     return [[key, saved.id]];
+                }
+
+                // The anime mutation returns the submission ID. The root ID is
+                // provided separately, while animeId stays a published reference.
+                if (key === "animeId") {
+                    return saved.publishedId === undefined ? [] : [[key, saved.publishedId]];
                 }
 
                 const field = submissionFields[key];
@@ -666,7 +684,15 @@ async function applyUpserts(
 
     for (const step of steps) {
         try {
-            const input = resolve(step.input);
+            const resolved = resolve(step.input);
+            const needsSubmissionId = isSubmission && submissionComparisons.has(step.operation);
+            const submissionId = needsSubmissionId ? progress.get("anime")?.id : undefined;
+
+            if (needsSubmissionId && submissionId === undefined) {
+                throw new Error("The anime submission has not been saved.");
+            }
+
+            const input = submissionId === undefined ? resolved : { ...resolved, submissionId };
 
             const fingerprint = JSON.stringify(input);
 

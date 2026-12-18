@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import styled from "styled-components";
 
+import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 import { faCopy, faGripVertical, faPlus, faTrash } from "@fortawesome/free-solid-svg-icons";
 import { Reorder, useDragControls } from "motion/react";
 
@@ -120,7 +121,7 @@ function SortableRow({
     );
 }
 
-const AddButton = styled(Button)`
+export const RepeaterActionButton = styled(Button)`
     padding: 8px 16px;
     min-height: 34px;
     font-size: 13px;
@@ -141,6 +142,7 @@ interface RepeaterProps<T> {
     onAdd?: () => void;
     renderItem: (item: T, update: (item: Partial<T>) => void, index: number) => ReactNode;
     addLabel?: string;
+    addIcon?: IconDefinition;
     disabled?: boolean;
     reorderable?: boolean;
     onReorder?: (value: Array<T>) => void;
@@ -163,6 +165,7 @@ export function Repeater<T>({
     onAdd,
     renderItem,
     addLabel = "Add",
+    addIcon = faPlus,
     disabled = false,
     reorderable = false,
     onReorder = onChange,
@@ -273,11 +276,10 @@ export function Repeater<T>({
         <Column style={{ "--gap": "12px" }}>
             <RepeaterHeader>
                 {header || <span />}
-
-                <AddButton type="button" variant="primary" disabled={disabled} onClick={addItem}>
-                    <Icon icon={faPlus} />
+                <RepeaterActionButton type="button" variant="primary" disabled={disabled} onClick={addItem}>
+                    <Icon icon={addIcon} />
                     {addLabel}
-                </AddButton>
+                </RepeaterActionButton>
             </RepeaterHeader>
             {reorderable ? (
                 <Reorder.Group

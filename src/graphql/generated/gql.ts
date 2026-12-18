@@ -64,14 +64,14 @@ type Documents = {
     "\n        mutation DetachAnimeStudio($id: Int!) {\n            deleteAnimeStudio(id: $id)\n        }\n    ": typeof types.DetachAnimeStudioDocument,
     "\n    fragment ResourceFormResource on ExternalResource {\n        id\n        site\n        link\n        externalId\n        as\n    }\n": typeof types.ResourceFormResourceFragmentDoc,
     "\n    fragment ArtistEditorArtist on Artist {\n        ...ArtistSummaryCardArtist\n        id\n        name {\n            main\n            native\n        }\n        slug\n    }\n": typeof types.ArtistEditorArtistFragmentDoc,
-    "\n        mutation SaveSeries($id: Int, $input: SaveSeriesInput!) {\n            saveSeries(id: $id, input: $input) {\n                id\n                title {\n                    romaji\n                }\n                slug\n            }\n        }\n    ": typeof types.SaveSeriesDocument,
-    "\n        mutation SaveStudio($id: Int, $input: SaveStudioInput!) {\n            saveStudio(id: $id, input: $input) {\n                id\n                name\n                slug\n                ...StudioSummaryCardStudio\n            }\n        }\n    ": typeof types.SaveStudioDocument,
+    "\n        mutation SaveSeries($id: Int, $input: SaveSeriesInput!) {\n            saveSeries(id: $id, input: $input) {\n                id\n            }\n        }\n    ": typeof types.SaveSeriesDocument,
+    "\n        mutation SaveStudio($id: Int, $input: SaveStudioInput!) {\n            saveStudio(id: $id, input: $input) {\n                id\n            }\n        }\n    ": typeof types.SaveStudioDocument,
     "\n        mutation SaveAnime($id: Int, $input: SaveAnimeInput!) {\n            saveAnime(id: $id, input: $input) {\n                id\n            }\n        }\n    ": typeof types.SaveAnimeDocument,
     "\n        mutation SaveArtist($id: Int, $input: SaveArtistInput!) {\n            saveArtist(id: $id, input: $input) {\n                id\n            }\n        }\n    ": typeof types.SaveArtistDocument,
     "\n        mutation SaveThemeGroup($id: Int, $input: SaveThemeGroupInput!) {\n            saveThemeGroup(id: $id, input: $input) {\n                id\n            }\n        }\n    ": typeof types.SaveThemeGroupDocument,
     "\n        mutation SaveSong($id: Int, $input: SaveSongInput!) {\n            saveSong(id: $id, input: $input) {\n                id\n            }\n        }\n    ": typeof types.SaveSongDocument,
     "\n        mutation SaveSongStaff($id: Int, $input: SaveSongStaffInput!) {\n            saveSongStaff(id: $id, input: $input) {\n                id\n            }\n        }\n    ": typeof types.SaveSongStaffDocument,
-    "\n        mutation SaveTheme($id: Int, $input: SaveThemeInput!) {\n            saveTheme(id: $id, input: $input) {\n                id\n                slug\n            }\n        }\n    ": typeof types.SaveThemeDocument,
+    "\n        mutation SaveTheme($id: Int, $input: SaveThemeInput!) {\n            saveTheme(id: $id, input: $input) {\n                id\n            }\n        }\n    ": typeof types.SaveThemeDocument,
     "\n        mutation SaveEntry($id: Int, $input: SaveEntryInput!) {\n            saveEntry(id: $id, input: $input) {\n                id\n            }\n        }\n    ": typeof types.SaveEntryDocument,
     "\n        mutation SaveAnimeSeries($id: Int, $input: SaveAnimeSeriesInput!) {\n            saveAnimeSeries(id: $id, input: $input) {\n                id\n            }\n        }\n    ": typeof types.SaveAnimeSeriesDocument,
     "\n        mutation SaveAnimeStudio($id: Int, $input: SaveAnimeStudioInput!) {\n            saveAnimeStudio(id: $id, input: $input) {\n                id\n            }\n        }\n    ": typeof types.SaveAnimeStudioDocument,
@@ -254,14 +254,14 @@ const documents: Documents = {
     "\n        mutation DetachAnimeStudio($id: Int!) {\n            deleteAnimeStudio(id: $id)\n        }\n    ": types.DetachAnimeStudioDocument,
     "\n    fragment ResourceFormResource on ExternalResource {\n        id\n        site\n        link\n        externalId\n        as\n    }\n": types.ResourceFormResourceFragmentDoc,
     "\n    fragment ArtistEditorArtist on Artist {\n        ...ArtistSummaryCardArtist\n        id\n        name {\n            main\n            native\n        }\n        slug\n    }\n": types.ArtistEditorArtistFragmentDoc,
-    "\n        mutation SaveSeries($id: Int, $input: SaveSeriesInput!) {\n            saveSeries(id: $id, input: $input) {\n                id\n                title {\n                    romaji\n                }\n                slug\n            }\n        }\n    ": types.SaveSeriesDocument,
-    "\n        mutation SaveStudio($id: Int, $input: SaveStudioInput!) {\n            saveStudio(id: $id, input: $input) {\n                id\n                name\n                slug\n                ...StudioSummaryCardStudio\n            }\n        }\n    ": types.SaveStudioDocument,
+    "\n        mutation SaveSeries($id: Int, $input: SaveSeriesInput!) {\n            saveSeries(id: $id, input: $input) {\n                id\n            }\n        }\n    ": types.SaveSeriesDocument,
+    "\n        mutation SaveStudio($id: Int, $input: SaveStudioInput!) {\n            saveStudio(id: $id, input: $input) {\n                id\n            }\n        }\n    ": types.SaveStudioDocument,
     "\n        mutation SaveAnime($id: Int, $input: SaveAnimeInput!) {\n            saveAnime(id: $id, input: $input) {\n                id\n            }\n        }\n    ": types.SaveAnimeDocument,
     "\n        mutation SaveArtist($id: Int, $input: SaveArtistInput!) {\n            saveArtist(id: $id, input: $input) {\n                id\n            }\n        }\n    ": types.SaveArtistDocument,
     "\n        mutation SaveThemeGroup($id: Int, $input: SaveThemeGroupInput!) {\n            saveThemeGroup(id: $id, input: $input) {\n                id\n            }\n        }\n    ": types.SaveThemeGroupDocument,
     "\n        mutation SaveSong($id: Int, $input: SaveSongInput!) {\n            saveSong(id: $id, input: $input) {\n                id\n            }\n        }\n    ": types.SaveSongDocument,
     "\n        mutation SaveSongStaff($id: Int, $input: SaveSongStaffInput!) {\n            saveSongStaff(id: $id, input: $input) {\n                id\n            }\n        }\n    ": types.SaveSongStaffDocument,
-    "\n        mutation SaveTheme($id: Int, $input: SaveThemeInput!) {\n            saveTheme(id: $id, input: $input) {\n                id\n                slug\n            }\n        }\n    ": types.SaveThemeDocument,
+    "\n        mutation SaveTheme($id: Int, $input: SaveThemeInput!) {\n            saveTheme(id: $id, input: $input) {\n                id\n            }\n        }\n    ": types.SaveThemeDocument,
     "\n        mutation SaveEntry($id: Int, $input: SaveEntryInput!) {\n            saveEntry(id: $id, input: $input) {\n                id\n            }\n        }\n    ": types.SaveEntryDocument,
     "\n        mutation SaveAnimeSeries($id: Int, $input: SaveAnimeSeriesInput!) {\n            saveAnimeSeries(id: $id, input: $input) {\n                id\n            }\n        }\n    ": types.SaveAnimeSeriesDocument,
     "\n        mutation SaveAnimeStudio($id: Int, $input: SaveAnimeStudioInput!) {\n            saveAnimeStudio(id: $id, input: $input) {\n                id\n            }\n        }\n    ": types.SaveAnimeStudioDocument,
@@ -611,11 +611,11 @@ export function graphql(source: "\n    fragment ArtistEditorArtist on Artist {\n
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n        mutation SaveSeries($id: Int, $input: SaveSeriesInput!) {\n            saveSeries(id: $id, input: $input) {\n                id\n                title {\n                    romaji\n                }\n                slug\n            }\n        }\n    "): (typeof documents)["\n        mutation SaveSeries($id: Int, $input: SaveSeriesInput!) {\n            saveSeries(id: $id, input: $input) {\n                id\n                title {\n                    romaji\n                }\n                slug\n            }\n        }\n    "];
+export function graphql(source: "\n        mutation SaveSeries($id: Int, $input: SaveSeriesInput!) {\n            saveSeries(id: $id, input: $input) {\n                id\n            }\n        }\n    "): (typeof documents)["\n        mutation SaveSeries($id: Int, $input: SaveSeriesInput!) {\n            saveSeries(id: $id, input: $input) {\n                id\n            }\n        }\n    "];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n        mutation SaveStudio($id: Int, $input: SaveStudioInput!) {\n            saveStudio(id: $id, input: $input) {\n                id\n                name\n                slug\n                ...StudioSummaryCardStudio\n            }\n        }\n    "): (typeof documents)["\n        mutation SaveStudio($id: Int, $input: SaveStudioInput!) {\n            saveStudio(id: $id, input: $input) {\n                id\n                name\n                slug\n                ...StudioSummaryCardStudio\n            }\n        }\n    "];
+export function graphql(source: "\n        mutation SaveStudio($id: Int, $input: SaveStudioInput!) {\n            saveStudio(id: $id, input: $input) {\n                id\n            }\n        }\n    "): (typeof documents)["\n        mutation SaveStudio($id: Int, $input: SaveStudioInput!) {\n            saveStudio(id: $id, input: $input) {\n                id\n            }\n        }\n    "];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -639,7 +639,7 @@ export function graphql(source: "\n        mutation SaveSongStaff($id: Int, $inp
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n        mutation SaveTheme($id: Int, $input: SaveThemeInput!) {\n            saveTheme(id: $id, input: $input) {\n                id\n                slug\n            }\n        }\n    "): (typeof documents)["\n        mutation SaveTheme($id: Int, $input: SaveThemeInput!) {\n            saveTheme(id: $id, input: $input) {\n                id\n                slug\n            }\n        }\n    "];
+export function graphql(source: "\n        mutation SaveTheme($id: Int, $input: SaveThemeInput!) {\n            saveTheme(id: $id, input: $input) {\n                id\n            }\n        }\n    "): (typeof documents)["\n        mutation SaveTheme($id: Int, $input: SaveThemeInput!) {\n            saveTheme(id: $id, input: $input) {\n                id\n            }\n        }\n    "];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

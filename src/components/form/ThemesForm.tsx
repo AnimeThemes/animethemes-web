@@ -738,7 +738,7 @@ export function ThemesForm({
                                                                 <Text>Role</Text>
                                                                 <Datalist
                                                                     value={staff.role}
-                                                                    onChange={(role) => setStaff({ ...value, role })}
+                                                                    onChange={(role) => setStaff({ role, dirty: true })}
                                                                     options={songStaffRoles}
                                                                 />
                                                             </FormField>

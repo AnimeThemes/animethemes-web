@@ -1,13 +1,13 @@
 import { type Dispatch, type ReactNode, type SetStateAction, useState } from "react";
 import styled from "styled-components";
 
-import { faPen } from "@fortawesome/free-solid-svg-icons";
+import { faMagnifyingGlass, faPen, faPlus } from "@fortawesome/free-solid-svg-icons";
 
 import { Button } from "@/components/button/Button";
 import { Icon } from "@/components/icon/Icon";
 import { EntityCreateModal, type EntityCreateModalProps } from "@/components/modal/EntityCreateModal";
 import { EntitySearchModal } from "@/components/modal/EntitySearchModal";
-import { Repeater } from "@/components/repeater/Repeater";
+import { Repeater, RepeaterActionButton } from "@/components/repeater/Repeater";
 import { Text } from "@/components/text/Text";
 import { Busy } from "@/components/utils/Busy";
 
@@ -66,6 +66,7 @@ export interface EntityRepeaterProps<TEntity extends TDraft & { id?: number }, T
     isDraftValid?: (draft: TDraft) => boolean;
     onSave: (draft: TDraft, id?: number) => Promise<TEntity>;
     canDetachPublished?: boolean;
+    canEditPublished?: boolean;
     onDetach?: (item: EntityRepeaterItem<TEntity>) => void;
     restoreLink?: (entity: TEntity) => EntityRepeaterItem<TEntity> | undefined;
     resultColumns?: number;
@@ -89,6 +90,7 @@ export function EntityRepeater<TEntity extends TDraft & { id?: number }, TDraft>
     isDraftValid,
     onSave,
     canDetachPublished = false,
+    canEditPublished = true,
     onDetach,
     restoreLink,
     resultColumns,
@@ -170,14 +172,15 @@ export function EntityRepeater<TEntity extends TDraft & { id?: number }, TDraft>
                 header={
                     <HeaderContent>
                         {header}
-                        <Button
+                        <RepeaterActionButton
                             type="button"
                             variant="primary"
                             disabled={actionsDisabled}
                             onClick={() => setModal("create")}
                         >
+                            <Icon icon={faPlus} />
                             Create {entityLabel}
-                        </Button>
+                        </RepeaterActionButton>
                     </HeaderContent>
                 }
                 value={value}
@@ -186,21 +189,23 @@ export function EntityRepeater<TEntity extends TDraft & { id?: number }, TDraft>
                 alignItems="center"
                 disabled={actionsDisabled}
                 onAdd={() => setModal("search")}
-                addLabel={`Add ${entityLabel}`}
+                addLabel={`Search ${entityLabel}`}
+                addIcon={faMagnifyingGlass}
                 renderItem={(item) => (
                     <ItemRow>
                         <CardContent>{renderSaved(item.entity)}</CardContent>
-
-                        <Button
-                            type="button"
-                            disabled={actionsDisabled}
-                            aria-label={`Edit ${entityLabel}`}
-                            onClick={() => void openEdit(item)}
-                        >
-                            <Busy isBusy={loadingEditId === item.id}>
-                                <Icon icon={faPen} />
-                            </Busy>
-                        </Button>
+                        {(canEditPublished || item.entity.id === undefined) && (
+                            <Button
+                                type="button"
+                                disabled={actionsDisabled}
+                                aria-label={`Edit ${entityLabel}`}
+                                onClick={() => void openEdit(item)}
+                            >
+                                <Busy isBusy={loadingEditId === item.id}>
+                                    <Icon icon={faPen} />
+                                </Busy>
+                            </Button>
+                        )}
                     </ItemRow>
                 )}
             />
