@@ -70,6 +70,8 @@ const searchEditorSongs = graphql(`
                         relevance
                         alias
                         as
+                        memberAlias
+                        memberAs
                         role
                         artist {
                             ...ArtistEditorArtist
@@ -615,14 +617,18 @@ export function ThemesForm({
                                                     member: null,
                                                     alias: "",
                                                     as: "",
+                                                    memberAlias: null,
+                                                    memberAs: null,
                                                     role: "",
                                                 })}
-                                                duplicateItem={({ artist, member, alias, as, role }) => ({
+                                                duplicateItem={({ artist, member, alias, as, memberAlias, memberAs, role }) => ({
                                                     key: createRepeaterId(),
                                                     artist,
                                                     member,
                                                     alias,
                                                     as,
+                                                    memberAlias,
+                                                    memberAs,
                                                     role,
                                                 })}
                                                 duplicateLabel="Duplicate Staff"
@@ -646,10 +652,18 @@ export function ThemesForm({
                                                                 true,
                                                             )}
                                                             {artistPicker("Member", staff.member, (member) =>
-                                                                setStaff({ member, dirty: true }),
+                                                                setStaff({
+                                                                    member,
+                                                                    ...(member === null ? { memberAlias: null, memberAs: null } : {}),
+                                                                    dirty: true,
+                                                                }),
                                                             )}
                                                         </EntityFields>
-                                                        <SongStaffForm value={staff} setValue={(changes) => setStaff({ ...changes, dirty: true })} />
+                                                        <SongStaffForm
+                                                            value={staff}
+                                                            withMemberFields={!!staff.member}
+                                                            setValue={(changes) => setStaff({ ...changes, dirty: true })}
+                                                        />
                                                     </ItemFields>
                                                 )}
                                             />

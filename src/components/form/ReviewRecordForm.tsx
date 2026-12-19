@@ -1,31 +1,35 @@
 import type { Dispatch, SetStateAction } from "react";
 
 import { AnimeForm, type AnimeFormFields } from "@/components/form/AnimeForm";
-import { type ArtistChoice,ArtistForm } from "@/components/form/ArtistForm";
-import { type EntryFields,EntryForm } from "@/components/form/EntryForm";
-import { type GroupChoice,GroupForm } from "@/components/form/GroupForm";
+import { type ArtistChoice, ArtistForm } from "@/components/form/ArtistForm";
+import { type EntryFields, EntryForm } from "@/components/form/EntryForm";
+import { type GroupChoice, GroupForm } from "@/components/form/GroupForm";
 import { ResourceForm, type ResourceFormFields } from "@/components/form/ResourceForm";
 import { SeriesForm, type SeriesFormFields } from "@/components/form/SeriesForm";
 import { SongForm } from "@/components/form/SongForm";
 import { SongStaffForm, type SongStaffFormFields } from "@/components/form/SongStaffForm";
 import { StudioForm, type StudioFormFields } from "@/components/form/StudioForm";
 import { SynonymsForm, type SynonymsFormFields } from "@/components/form/SynonymsForm";
-import { type ThemeFields,ThemeForm } from "@/components/form/ThemeForm";
-import type { ReviewNode, ReviewValue } from "@/components/submission/reviewEditorData";
+import { type ThemeFields, ThemeForm } from "@/components/form/ThemeForm";
+import type { ReviewNode, ReviewValues } from "@/utils/reviewTree";
 
-export type ReviewValues = Record<string, ReviewValue>;
-
-interface Props {
+interface ReviewRecordFormProps {
     node: ReviewNode;
     values: ReviewValues;
     onChange: (changes: ReviewValues) => void;
+    formId?: string;
 }
 
-export function ReviewRecordForm({ node, values, onChange }: Props) {
+/**
+ * Renders the existing entity form for a review record, translating between the flat
+ * `ReviewValues` map (keyed by field path, e.g. "title.romaji") and each form's own shape.
+ */
+export function ReviewRecordForm({ node, values, onChange, formId }: ReviewRecordFormProps) {
     const string = (path: string) => (typeof values[path] === "string" ? values[path] : null);
     const text = (path: string) => string(path) ?? "";
     const number = (path: string) => (typeof values[path] === "number" ? values[path] : null);
 
+    /** Adapts a `setValue` that receives a value or an updater function. */
     function setter<T>(value: T, toValues: (value: T) => ReviewValues): Dispatch<SetStateAction<T>> {
         return (update) =>
             onChange(toValues(typeof update === "function" ? (update as (previous: T) => T)(value) : update));
@@ -71,7 +75,7 @@ export function ReviewRecordForm({ node, values, onChange }: Props) {
         }
         case "entry": {
             const value: EntryFields = {
-                key: node.key,
+                key: formId ?? node.key,
                 version: number("version"),
                 episodes: string("episodes"),
                 notes: text("notes"),
@@ -147,7 +151,11 @@ export function ReviewRecordForm({ node, values, onChange }: Props) {
             return (
                 <SongStaffForm
                     value={value}
-                    withMemberFields
+                    withMemberFields={
+                        typeof values.memberId === "number" ||
+                        !!node.fields.find((field) => field.path === "memberId")?.pendingDraft
+                    }
+                    withRelevance
                     setValue={(changes) => {
                         const next = { ...value, ...changes };
                         onChange({
@@ -214,6 +222,7 @@ export function ReviewRecordForm({ node, values, onChange }: Props) {
             return (
                 <ResourceForm
                     value={value}
+                    compact
                     setValue={(changes) => {
                         const next = { ...value, ...changes };
                         onChange({ site: next.site, link: next.link, externalId: next.external_id, as: next.as });

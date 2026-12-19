@@ -412,6 +412,8 @@ function buildSteps(
                     memberId: staff.member ? artistRef(staff.member) : null,
                     alias: staff.alias?.trim(),
                     as: staff.as?.trim(),
+                    memberAlias: staff.member ? staff.memberAlias?.trim() || null : null,
+                    memberAs: staff.member ? staff.memberAs?.trim() || null : null,
                     role: staff.role.trim(),
                     relevance,
                 };
@@ -424,6 +426,8 @@ function buildSteps(
                           memberId: original.member?.id ?? null,
                           alias: original.alias?.trim(),
                           as: original.as?.trim(),
+                          memberAlias: original.member ? original.memberAlias?.trim() || null : null,
+                          memberAs: original.member ? original.memberAs?.trim() || null : null,
                           role: original.role.trim(),
                           relevance: original.relevance,
                       })

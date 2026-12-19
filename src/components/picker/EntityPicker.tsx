@@ -58,6 +58,7 @@ const EmptyValue = styled.div`
 interface EntityPickerProps<T> {
     label: string;
     required?: boolean;
+    readOnly?: boolean;
     value: T | null;
     onChange: (value: T | null) => void;
     onDelete?: (value: T) => void;
@@ -66,9 +67,9 @@ interface EntityPickerProps<T> {
     describe: (value: T) => string;
     renderCard?: (value: T) => ReactNode;
     getKey: (value: T) => string | number;
-    initialValue: () => T;
-    renderFields: EntityCreateModalProps<T>["renderFields"];
-    isValid: (value: T) => boolean;
+    initialValue?: () => T;
+    renderFields?: EntityCreateModalProps<T>["renderFields"];
+    isValid?: (value: T) => boolean;
     saveNew?: (value: T) => Promise<T>;
     onEdit?: (draft: T, original: T) => void | Promise<void>;
     loadEditDraft?: (value: T) => Promise<T>;
@@ -79,6 +80,7 @@ interface EntityPickerProps<T> {
 export function EntityPicker<T>({
     label,
     required = false,
+    readOnly = false,
     value,
     onChange,
     onDelete,
@@ -130,7 +132,7 @@ export function EntityPicker<T>({
         <Picker>
             <PickerHeader>
                 <Text>{label}</Text>
-                <Actions>
+                {!readOnly && <Actions>
                     {required && (
                         <SelectionConstraint
                             aria-label={label}
@@ -155,17 +157,19 @@ export function EntityPicker<T>({
                     >
                         <Icon icon={faMagnifyingGlass} />
                     </Action>
-                    <Action
-                        type="button"
-                        isCircle
-                        variant="silent"
-                        title={`Create ${label}`}
-                        disabled={loadingEdit}
-                        onClick={() => setModal("create")}
-                    >
-                        <Icon icon={faPlus} />
-                    </Action>
-                    {value && onEdit && (
+                    {initialValue && renderFields && isValid && (
+                        <Action
+                            type="button"
+                            isCircle
+                            variant="silent"
+                            title={`Create ${label}`}
+                            disabled={loadingEdit}
+                            onClick={() => setModal("create")}
+                        >
+                            <Icon icon={faPlus} />
+                        </Action>
+                    )}
+                    {value && onEdit && renderFields && isValid && (
                         <Action
                             type="button"
                             isCircle
@@ -203,7 +207,7 @@ export function EntityPicker<T>({
                             <Icon icon={faTrash} />
                         </Action>
                     )}
-                </Actions>
+                </Actions>}
             </PickerHeader>
             {value ? (
                 renderCard ? (
@@ -219,7 +223,7 @@ export function EntityPicker<T>({
                 </EmptyValue>
             )}
             {editError && <Text role="alert">{editError}</Text>}
-            {modal === "search" && (
+            {!readOnly && modal === "search" && (
                 <EntitySearchModal
                     title={`Search ${label}`}
                     placeholder={searchPlaceholder}
@@ -231,7 +235,7 @@ export function EntityPicker<T>({
                     onClose={close}
                 />
             )}
-            {modal === "create" && (
+            {!readOnly && modal === "create" && initialValue && renderFields && isValid && (
                 <EntityCreateModal
                     title={`Create ${label}`}
                     submitLabel={saveNew ? "Save" : "Add to form"}
@@ -242,7 +246,7 @@ export function EntityPicker<T>({
                     onClose={close}
                 />
             )}
-            {modal && typeof modal === "object" && value && onEdit && (
+            {!readOnly && modal && typeof modal === "object" && value && onEdit && renderFields && isValid && (
                 <EntityCreateModal
                     title={`Edit ${label}`}
                     submitLabel={editSubmitLabel}

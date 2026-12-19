@@ -9,8 +9,8 @@ import { Button } from "@/components/button/Button";
 import { Card } from "@/components/card/Card";
 import { SummaryCard } from "@/components/card/SummaryCard2";
 import { Icon } from "@/components/icon/Icon";
-import { SubmissionStatusBadge } from "@/components/submission/Moderation";
 import { SubmissionSummaryTable } from "@/components/table/SubmissionSummaryTable";
+import { SubmissionStatusBadge } from "@/components/tag/SubmissionStatusBadge";
 import { Text } from "@/components/text/Text";
 import { Collapse } from "@/components/utils/Collapse";
 import { type FragmentType, getFragmentData, graphql } from "@/graphql/generated";
@@ -146,8 +146,12 @@ export function SubmissionSummaryCard({ submission: submissionFragment }: Submis
                     {submission.moderator?.name || "Unassigned"}
                 </Text>
                 <SubmissionStatusBadge status={submission.status} />
-                <Text variant="small" weight="400">{submission.createdAt}</Text>
-                <Text variant="small" weight="400">{submission.finishedAt ?? "—"}</Text>
+                <Text variant="small" weight="400">
+                    {submission.createdAt}
+                </Text>
+                <Text variant="small" weight="400">
+                    {submission.finishedAt ?? "—"}
+                </Text>
                 <Button
                     type="button"
                     variant="silent"

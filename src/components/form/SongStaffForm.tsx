@@ -12,10 +12,15 @@ export interface StaffFields {
     member: ArtistChoice | null;
     alias: string | null;
     as: string | null;
+    memberAlias?: string | null;
+    memberAs?: string | null;
     role: string;
     relevance?: number;
     dirty?: boolean;
-    original?: Pick<StaffFields, "artist" | "member" | "alias" | "as" | "role" | "relevance">;
+    original?: Pick<
+        StaffFields,
+        "artist" | "member" | "alias" | "as" | "memberAlias" | "memberAs" | "role" | "relevance"
+    >;
 }
 
 const songStaffRoles = [
@@ -37,19 +42,18 @@ const songStaffRoles = [
     "Strings Arrangement",
 ];
 
-export type SongStaffFormFields = Pick<StaffFields, "role" | "alias" | "as" | "relevance"> & {
-    memberAlias?: string | null;
-    memberAs?: string | null;
-};
+export type SongStaffFormFields = Pick<StaffFields, "role" | "alias" | "as" | "memberAlias" | "memberAs" | "relevance">;
 
 export function SongStaffForm({
     value,
     setValue,
     withMemberFields = false,
+    withRelevance = false,
 }: {
     value: SongStaffFormFields;
     setValue: (value: Partial<SongStaffFormFields>) => void;
     withMemberFields?: boolean;
+    withRelevance?: boolean;
 }) {
     return (
         <FormFields>
@@ -59,10 +63,7 @@ export function SongStaffForm({
             </FormField>
             <FormField>
                 <Text>Alias</Text>
-                <Input
-                    value={value.alias ?? ""}
-                    onChange={(alias) => setValue({ alias })}
-                />
+                <Input value={value.alias ?? ""} onChange={(alias) => setValue({ alias })} />
             </FormField>
             <FormField>
                 <Text>As</Text>
@@ -72,26 +73,22 @@ export function SongStaffForm({
                 <>
                     <FormField>
                         <Text>Member alias</Text>
-                        <Input
-                            value={value.memberAlias ?? ""}
-                            onChange={(memberAlias) => setValue({ memberAlias })}
-                        />
+                        <Input value={value.memberAlias ?? ""} onChange={(memberAlias) => setValue({ memberAlias })} />
                     </FormField>
                     <FormField>
                         <Text>Member as</Text>
-                        <Input
-                            value={value.memberAs ?? ""}
-                            onChange={(memberAs) => setValue({ memberAs })}
-                        />
-                    </FormField>
-                    <FormField>
-                        <Text>Relevance</Text>
-                        <NumberInput
-                            value={value.relevance ?? null}
-                            onChange={(relevance) => setValue({ relevance: relevance ?? undefined })}
-                        />
+                        <Input value={value.memberAs ?? ""} onChange={(memberAs) => setValue({ memberAs })} />
                     </FormField>
                 </>
+            )}
+            {withRelevance && (
+                <FormField>
+                    <Text>Relevance</Text>
+                    <NumberInput
+                        value={value.relevance ?? null}
+                        onChange={(relevance) => setValue({ relevance: relevance ?? undefined })}
+                    />
+                </FormField>
             )}
         </FormFields>
     );

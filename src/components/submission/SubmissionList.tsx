@@ -11,7 +11,7 @@ import { Card } from "@/components/card/Card";
 import { SubmissionSummaryCard, SubmissionSummaryHeader } from "@/components/card/SubmissionSummaryCard";
 import { Input } from "@/components/form";
 import { Listbox, ListboxOption } from "@/components/listbox/Listbox";
-import { submissionStatuses } from "@/components/submission/Moderation";
+import { submissionStatusLabels } from "@/components/tag/SubmissionStatusBadge";
 import { Text } from "@/components/text/Text";
 import { graphql } from "@/graphql/generated";
 import type { AnimeSubmissionFilterInput, AnimeSubmissionSort, SubmissionStatus } from "@/graphql/generated/graphql";
@@ -35,27 +35,35 @@ const submissionsQuery = graphql(`
     }
 `);
 
+const PAGE_SIZE = 20;
+
+const submissionSortLabels: Partial<Record<AnimeSubmissionSort, string>> = {
+    CREATED_AT_DESC: "Newest",
+    CREATED_AT: "Oldest",
+    RANDOM: "Random",
+};
+
 const SubmissionTableViewport = styled.div`
     min-width: 0;
     overflow-x: auto;
 `;
 
 const SubmissionTable = styled(Column)`
+    --gap: 12px;
     min-width: 60rem;
 `;
-
-const submissionSorts: Partial<Record<AnimeSubmissionSort, string>> = {
-    CREATED_AT_DESC: "Newest",
-    CREATED_AT: "Oldest",
-    RANDOM: "Random",
-};
 
 export function SubmissionList({ animeId }: { animeId?: number }) {
     const [status, setStatus] = useState<SubmissionStatus | null>(null);
     const [sort, setSort] = useState<AnimeSubmissionSort>("CREATED_AT_DESC");
     const [search, setSearch] = useState("");
+    const debouncedSearch = useDebounce(search.trim(), { wait: 300 });
 
-    const title = useDebounce(search.trim(), { wait: 300 });
+    const filter: AnimeSubmissionFilterInput = {
+        status: status ?? undefined,
+        animeId,
+        titleLike: debouncedSearch ? `%${debouncedSearch}%` : undefined,
+    };
 
     return (
         <Column style={{ "--gap": "24px" }}>
@@ -79,128 +87,138 @@ export function SubmissionList({ animeId }: { animeId?: number }) {
                         resettable
                     >
                         <ListboxOption value={null}>All</ListboxOption>
-                        {Object.entries(submissionStatuses).map(([value, label]) => (
-                            <ListboxOption key={value} value={value}>{label}</ListboxOption>
+                        {Object.entries(submissionStatusLabels).map(([value, label]) => (
+                            <ListboxOption key={value} value={value}>
+                                {label}
+                            </ListboxOption>
                         ))}
                     </Listbox>
-                    <Listbox
-                        value={sort}
-                        onValueChange={(value) => setSort(value as AnimeSubmissionSort)}
-                    >
-                        {Object.entries(submissionSorts).map(([value, label]) => (
-                            <ListboxOption key={value} value={value}>{label}</ListboxOption>
+                    <Listbox value={sort} onValueChange={(value) => setSort(value as AnimeSubmissionSort)}>
+                        {Object.entries(submissionSortLabels).map(([value, label]) => (
+                            <ListboxOption key={value} value={value}>
+                                {label}
+                            </ListboxOption>
                         ))}
                     </Listbox>
                 </Row>
             </Row>
-            <SubmissionResults
-                key={JSON.stringify([animeId, status, title, sort])}
-                filter={{
-                    status: status ?? undefined,
-                    animeId,
-                    titleLike: title ? `%${title}%` : undefined,
-                }}
-                sort={sort}
-            />
+            {/* Remount on filter change to reset pagination state. */}
+            <SubmissionResults key={JSON.stringify([filter, sort])} filter={filter} sort={sort} />
         </Column>
     );
 }
 
 function SubmissionResults({ filter, sort }: { filter: AnimeSubmissionFilterInput; sort: AnimeSubmissionSort }) {
     const { data, loading, error, fetchMore } = useQuery(submissionsQuery, {
-        variables: {
-            filter,
-            sort: [sort],
-            pagination: {
-                first: 20
-            },
-        },
+        variables: { filter, sort: [sort], pagination: { first: PAGE_SIZE } },
         fetchPolicy: "no-cache",
     });
-
-    const bottom = useRef<HTMLDivElement>(null);
-    const requestedCursor = useRef<string | null>(null);
-    const [paginationError, setPaginationError] = useState<string>();
     const submissions = data?.animeSubmissions;
-    const cursor = submissions?.pageInfo.endCursor;
-    const hasNextPage = submissions?.pageInfo.hasNextPage;
-
-    useEffect(() => {
-        if (!bottom.current || loading || error || paginationError || !hasNextPage || !cursor) {
-            return;
-        }
-
-        const observer = new IntersectionObserver(
-            ([entry]) => {
-                if (!entry.isIntersecting || requestedCursor.current === cursor) return;
-
-                requestedCursor.current = cursor;
-                void fetchMore({
-                    variables: {
-                        pagination: {
-                            first: 20,
-                            after: cursor,
-                        }
+    const { loadMoreRef, paginationError, retry } = useInfiniteScroll({
+        cursor: submissions?.pageInfo.endCursor,
+        enabled: !loading && !error && !!submissions?.pageInfo.hasNextPage,
+        loadMore: (cursor) =>
+            fetchMore({
+                variables: { pagination: { first: PAGE_SIZE, after: cursor } },
+                updateQuery: (previous, { fetchMoreResult }) => ({
+                    animeSubmissions: {
+                        ...fetchMoreResult.animeSubmissions,
+                        nodes: [...previous.animeSubmissions.nodes, ...fetchMoreResult.animeSubmissions.nodes],
                     },
-                    updateQuery: (previous, { fetchMoreResult }) => ({
-                        animeSubmissions: {
-                            ...fetchMoreResult.animeSubmissions,
-                            nodes: [
-                                ...previous.animeSubmissions.nodes,
-                                ...fetchMoreResult.animeSubmissions.nodes,
-                            ],
-                        },
-                    }),
-                }).catch((error: unknown) => {
-                    setPaginationError(error instanceof Error ? error.message : "Unable to load more submissions.");
-                });
-            },
-            { rootMargin: "200px" },
+                }),
+            }),
+    });
+
+    let content;
+    if (loading && !submissions) {
+        content = <Text role="status">Loading submissions…</Text>;
+    } else if (error) {
+        content = (
+            <Text role="alert" color="text-warning">
+                {error.message}
+            </Text>
         );
-
-        observer.observe(bottom.current);
-
-        return () => observer.disconnect();
-    }, [loading, error, paginationError, hasNextPage, cursor, fetchMore]);
+    } else if (submissions?.nodes.length) {
+        content = (
+            <SubmissionTableViewport>
+                <SubmissionTable>
+                    <SubmissionSummaryHeader />
+                    {submissions.nodes.map((submission) => (
+                        <SubmissionSummaryCard key={submission.id} submission={submission} />
+                    ))}
+                </SubmissionTable>
+            </SubmissionTableViewport>
+        );
+    } else {
+        content = (
+            <Card>
+                <Text>No submissions found.</Text>
+            </Card>
+        );
+    }
 
     return (
         <Column style={{ "--gap": "12px" }}>
-            {loading && !submissions ? (
-                <Text role="status">Loading submissions…</Text>
-            ) : error ? (
-                <Text role="alert" color="text-warning">{error.message}</Text>
-            ) : submissions?.nodes.length ? (
-                <SubmissionTableViewport>
-                    <SubmissionTable style={{ "--gap": "12px" }}>
-                        <SubmissionSummaryHeader />
-                        {submissions.nodes.map((submission) => (
-                            <SubmissionSummaryCard key={submission.id} submission={submission} />
-                        ))}
-                    </SubmissionTable>
-                </SubmissionTableViewport>
-            ) : (
-                <Card>
-                    <Text>No submissions found.</Text>
-                </Card>
-            )}
-            {hasNextPage && <div ref={bottom} style={{ minHeight: 1 }} aria-hidden="true" />}
+            {content}
+            {submissions?.pageInfo.hasNextPage && <div ref={loadMoreRef} style={{ minHeight: 1 }} aria-hidden="true" />}
             {loading && submissions && <Text role="status">Loading more submissions…</Text>}
             {paginationError && (
                 <Row style={{ "--align-items": "center", "--gap": "12px" }}>
                     <Text role="alert" color="text-warning">
                         {paginationError}
                     </Text>
-                    <Button
-                        type="button"
-                        onClick={() => {
-                            requestedCursor.current = null;
-                            setPaginationError(undefined);
-                        }}
-                    >
+                    <Button type="button" onClick={retry}>
                         Retry
                     </Button>
                 </Row>
             )}
         </Column>
     );
+}
+
+/** Calls `loadMore` once per cursor when the sentinel element scrolls into view. */
+function useInfiniteScroll({
+    cursor,
+    enabled,
+    loadMore,
+}: {
+    cursor: string | null | undefined;
+    enabled: boolean;
+    loadMore: (cursor: string) => Promise<unknown>;
+}) {
+    const loadMoreRef = useRef<HTMLDivElement>(null);
+    const requestedCursor = useRef<string | null>(null);
+    const loadMoreLatest = useRef(loadMore);
+    const [paginationError, setPaginationError] = useState<string>();
+
+    useEffect(() => {
+        loadMoreLatest.current = loadMore;
+    });
+
+    useEffect(() => {
+        const sentinel = loadMoreRef.current;
+        if (!sentinel || !enabled || paginationError || !cursor) return;
+
+        const observer = new IntersectionObserver(
+            ([entry]) => {
+                if (!entry.isIntersecting || requestedCursor.current === cursor) return;
+
+                requestedCursor.current = cursor;
+                loadMoreLatest.current(cursor).catch((error: unknown) => {
+                    setPaginationError(error instanceof Error ? error.message : "Unable to load more submissions.");
+                });
+            },
+            { rootMargin: "200px" },
+        );
+        observer.observe(sentinel);
+
+        return () => observer.disconnect();
+    }, [enabled, paginationError, cursor]);
+
+    function retry() {
+        requestedCursor.current = null;
+        setPaginationError(undefined);
+    }
+
+    return { loadMoreRef, paginationError, retry };
 }

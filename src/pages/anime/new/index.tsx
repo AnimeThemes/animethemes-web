@@ -199,6 +199,8 @@ const animeTargetQuery = graphql(`
                         relevance
                         alias
                         as
+                        memberAlias
+                        memberAs
                         role
                         artist {
                             ...ArtistEditorArtist

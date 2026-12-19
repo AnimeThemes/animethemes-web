@@ -35,11 +35,12 @@ export interface ResourceFormFields {
 interface ResourceFormProps<T extends ResourceFormFields> {
     value: T;
     setValue: (value: Partial<T>) => void;
+    compact?: boolean;
 }
 
-export function ResourceForm<T extends ResourceFormFields>({ value, setValue }: ResourceFormProps<T>) {
+export function ResourceForm<T extends ResourceFormFields>({ value, setValue, compact = false }: ResourceFormProps<T>) {
     return (
-        <FormGrid $columns={4}>
+        <FormGrid $columns={compact ? 2 : 4}>
             <FormField $span={1}>
                 <Text>Site</Text>
                 <Listbox

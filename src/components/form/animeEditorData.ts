@@ -61,6 +61,8 @@ export function toSongChoice(song: SongResult): SongChoice {
                     member: staff.member && toArtistChoice(staff.member),
                     alias: staff.alias ?? "",
                     as: staff.as ?? "",
+                    memberAlias: staff.memberAlias ?? null,
+                    memberAs: staff.memberAs ?? null,
                 };
 
                 return {

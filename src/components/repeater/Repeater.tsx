@@ -337,13 +337,17 @@ export function Repeater<T>({
 
     return (
         <Column style={{ "--gap": "12px" }}>
-            <RepeaterHeader>
-                {header || <span />}
-                <RepeaterActionButton type="button" variant="primary" disabled={disabled} onClick={addItem}>
-                    <Icon icon={addIcon} />
-                    {addLabel}
-                </RepeaterActionButton>
-            </RepeaterHeader>
+            {(header || onAdd || createItem) && (
+                <RepeaterHeader>
+                    {header || <span />}
+                    {(onAdd || createItem) && (
+                        <RepeaterActionButton type="button" variant="primary" disabled={disabled} onClick={addItem}>
+                            <Icon icon={addIcon} />
+                            {addLabel}
+                        </RepeaterActionButton>
+                    )}
+                </RepeaterHeader>
+            )}
             {reorderable ? (
                 <Reorder.Group
                     as="div"
