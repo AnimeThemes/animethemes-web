@@ -16,22 +16,12 @@ import {
     toSongChoice,
 } from "@/components/form/animeEditorData";
 import { savePublishedArtist, savePublishedChoice, type UpsertProgress } from "@/components/form/animeUpserts";
-import { ArtistForm } from "@/components/form/ArtistForm";
-import { Datalist } from "@/components/form/Datalist";
-import { GroupForm } from "@/components/form/GroupForm";
-import { Input } from "@/components/form/Input";
-import { NumberInput } from "@/components/form/NumberInput";
-import Switch from "@/components/form/Switch";
-import { TextArea } from "@/components/form/TextArea";
-import {
-    type ArtistChoice,
-    type GroupChoice,
-    type SongChoice,
-    type StaffFields,
-    type ThemeFields,
-    themeSlug,
-} from "@/components/form/themeFields";
-import { Listbox, ListboxOption } from "@/components/listbox/Listbox";
+import { type ArtistChoice,ArtistForm } from "@/components/form/ArtistForm";
+import { EntryForm } from "@/components/form/EntryForm";
+import { type GroupChoice,GroupForm } from "@/components/form/GroupForm";
+import { type SongChoice,SongForm } from "@/components/form/SongForm";
+import { SongStaffForm, type StaffFields } from "@/components/form/SongStaffForm";
+import { type ThemeFields,ThemeForm } from "@/components/form/ThemeForm";
 import { EntityModal } from "@/components/modal/EntityModal";
 import { EntityPicker } from "@/components/picker/EntityPicker";
 import { createRepeaterId } from "@/components/repeater/EntityRepeater";
@@ -39,6 +29,7 @@ import { Repeater } from "@/components/repeater/Repeater";
 import { Switcher, SwitcherOption } from "@/components/switcher/Switcher";
 import { Text } from "@/components/text/Text";
 import { getFragmentData, graphql } from "@/graphql/generated";
+import { toThemeSlug } from "@/utils/createSlug";
 
 const searchEditorArtists = graphql(`
     query SearchEditorArtists($search: String!) {
@@ -131,38 +122,6 @@ const Section = styled.div`
     padding-top: 8px;
 `;
 
-const FormFields = styled.div`
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
-    gap: 12px;
-    align-items: end;
-`;
-
-const FormField = styled.div`
-    display: grid;
-    gap: 6px;
-    min-width: 0;
-`;
-
-const songStaffRoles = [
-    "A&R",
-    "Arrangement",
-    "Assistance",
-    "Choreography",
-    "Composition",
-    "Featuring",
-    "Lyrics",
-    "Mixing",
-    "Performance",
-    "Piano",
-    "Producer",
-    "Production",
-    "Production Assistance",
-    "Production Manager",
-    "Recording",
-    "Strings Arrangement",
-];
-
 const themeTabs = [
     { key: "general", label: "General" },
     { key: "song", label: "Song" },
@@ -171,14 +130,14 @@ const themeTabs = [
 
 type ThemeTab = (typeof themeTabs)[number]["key"];
 
-function ThemeTabs({ label, panels }: { label: string; panels: Record<ThemeTab, ReactNode> }) {
+function ThemeTabs({ panels }: { panels: Record<ThemeTab, ReactNode> }) {
     const id = useId();
     const [activeTab, setActiveTab] = useState<ThemeTab>("general");
 
     return (
         <ThemeBody>
             <TabBar>
-                <Switcher selectedItem={activeTab} onChange={setActiveTab} role="tablist" aria-label={label}>
+                <Switcher selectedItem={activeTab} onChange={setActiveTab} role="tablist">
                     {themeTabs.map(({ key, label }, index) => (
                         <SwitcherOption
                             key={key}
@@ -225,10 +184,9 @@ function ThemeTabs({ label, panels }: { label: string; panels: Record<ThemeTab, 
                     key={key}
                     role="tabpanel"
                     id={`${id}-${key}-panel`}
-                    aria-labelledby={`${id}-${key}-tab`}
                     hidden={activeTab !== key}
                 >
-                    {panels[key]}
+                    {activeTab === key && panels[key]}
                 </div>
             ))}
         </ThemeBody>
@@ -512,7 +470,7 @@ export function ThemesForm({
                         ? (draft) => savePublishedArtist(client, draft, artistProgress.current)
                         : undefined
                 }
-                onEdit={editArtist}
+                onEdit={canManagePublishedEntities || artist?.id === undefined ? editArtist : undefined}
                 loadEditDraft={loadArtistResources}
                 editSubmitLabel={canManagePublishedEntities && artist?.id !== undefined ? "Save" : "Update draft"}
                 renderFields={(item, update) => <ArtistForm value={item} setValue={update} />}
@@ -524,7 +482,8 @@ export function ThemesForm({
         <>
             <Repeater<ThemeFields>
                 header={<Text>Themes</Text>}
-                itemTitle={(item) => themeSlug(item)}
+                itemTitle={(item) => toThemeSlug(item) || "New theme"}
+                initiallyCollapsed={(item) => item.id !== undefined}
                 transparentItems
                 value={value}
                 onChange={onChange}
@@ -545,55 +504,31 @@ export function ThemesForm({
                 alignItems="flex-start"
                 renderItem={(item, update) => (
                     <ThemeTabs
-                        label={themeSlug(item)}
                         panels={{
                             general: (
                                 <ThemeBody>
-                                    <FormFields>
-                                        <FormField>
-                                            <Text>Type</Text>
-                                            <Listbox
-                                                aria-label="Theme Type"
-                                                required
-                                                nullable
-                                                resettable
-                                                defaultValue={null}
-                                                value={item.type}
-                                                onValueChange={(type) => update({ type: type as ThemeFields["type"] })}
-                                            >
-                                                <ListboxOption value={null} hidden>Select</ListboxOption>
-                                                <ListboxOption value="OP">Opening</ListboxOption>
-                                                <ListboxOption value="ED">Ending</ListboxOption>
-                                                <ListboxOption value="IN">Insert Song</ListboxOption>
-                                            </Listbox>
-                                        </FormField>
-                                        <FormField>
-                                            <Text>Sequence</Text>
-                                            <NumberInput
-                                                value={item.sequence}
-                                                onChange={(sequence) => update({ sequence })}
-                                                inputProps={{ "aria-label": "Sequence", step: "any" }}
-                                            />
-                                        </FormField>
-                                        <FormField>
-                                            <Text>Slug</Text>
-                                            <Input
-                                                value={item.slug ?? ""}
-                                                onChange={(slug) => update({ slug })}
-                                                inputProps={{
-                                                    "aria-label": "Theme Slug",
-                                                    required: true,
-                                                    pattern: ".*\\S.*",
-                                                    placeholder: themeSlug({ ...item, slug: "" }),
-                                                }}
-                                            />
-                                        </FormField>
-                                    </FormFields>
+                                    <ThemeForm
+                                        value={item}
+                                        setValue={(changes) =>
+                                            update({
+                                                ...changes,
+                                                slug: changes.slug ?? toThemeSlug({ ...item, ...changes, slug: null }),
+                                            })
+                                        }
+                                    />
                                     <EntityPicker<GroupChoice>
                                         label="Group"
                                         value={item.group}
-                                        onChange={(group) => update({ group })}
-                                        searchPlaceholder="Search groups by name"
+                                        onChange={(group) =>
+                                            update({
+                                                group,
+                                                slug:
+                                                    item.group?.slug === group?.slug
+                                                        ? item.slug
+                                                        : toThemeSlug({ ...item, group, slug: null }),
+                                            })
+                                        }
+                                        searchPlaceholder="Search..."
                                         search={searchGroups}
                                         describe={(group) => group.name}
                                         renderCard={(group) => (
@@ -652,26 +587,7 @@ export function ThemesForm({
                                         renderFields={(song, setSong) => (
                                             <>
                                                 <SongSummaryCard song={song} />
-                                                <FormField>
-                                                    <Text>Romaji Title</Text>
-                                                    <Input
-                                                        value={song.title.romaji ?? ""}
-                                                        onChange={(romaji) =>
-                                                            setSong({ ...song, title: { ...song.title, romaji } })
-                                                        }
-                                                        inputProps={{ "aria-label": "Romaji Title" }}
-                                                    />
-                                                </FormField>
-                                                <FormField>
-                                                    <Text>Native Title</Text>
-                                                    <Input
-                                                        value={song.title.native ?? ""}
-                                                        onChange={(native) =>
-                                                            setSong({ ...song, title: { ...song.title, native } })
-                                                        }
-                                                        inputProps={{ "aria-label": "Native Title" }}
-                                                    />
-                                                </FormField>
+                                                <SongForm title={song.title} onChange={(title) => setSong({ ...song, title })} />
                                             </>
                                         )}
                                     />
@@ -733,34 +649,7 @@ export function ThemesForm({
                                                                 setStaff({ member, dirty: true }),
                                                             )}
                                                         </EntityFields>
-                                                        <FormFields>
-                                                            <FormField>
-                                                                <Text>Role</Text>
-                                                                <Datalist
-                                                                    value={staff.role}
-                                                                    onChange={(role) => setStaff({ role, dirty: true })}
-                                                                    options={songStaffRoles}
-                                                                />
-                                                            </FormField>
-                                                            <FormField>
-                                                                <Text>Alias</Text>
-                                                                <Input
-                                                                    value={staff.alias ?? ""}
-                                                                    onChange={(alias) =>
-                                                                        setStaff({ alias, dirty: true })
-                                                                    }
-                                                                    inputProps={{ "aria-label": "Alias" }}
-                                                                />
-                                                            </FormField>
-                                                            <FormField>
-                                                                <Text>As</Text>
-                                                                <Input
-                                                                    value={staff.as ?? ""}
-                                                                    onChange={(as) => setStaff({ as, dirty: true })}
-                                                                    inputProps={{ "aria-label": "As" }}
-                                                                />
-                                                            </FormField>
-                                                        </FormFields>
+                                                        <SongStaffForm value={staff} setValue={(changes) => setStaff({ ...changes, dirty: true })} />
                                                     </ItemFields>
                                                 )}
                                             />
@@ -791,58 +680,7 @@ export function ThemesForm({
                                     canRemove={(entry) => canManagePublishedEntities || entry.id === undefined}
                                     onRemove={(entry) => onDelete("entry", entry.id, `entry:${entry.key}`)}
                                     alignItems="flex-start"
-                                    renderItem={(entry, setEntry) => (
-                                        <ItemFields>
-                                            <FormFields>
-                                                <FormField>
-                                                    <Text>Version</Text>
-                                                    <NumberInput
-                                                        value={entry.version}
-                                                        onChange={(version) => setEntry({ version })}
-                                                        inputProps={{
-                                                            "aria-label": "Entry version",
-                                                            step: "any",
-                                                            required: true,
-                                                        }}
-                                                    />
-                                                </FormField>
-                                                <FormField>
-                                                    <FormField>
-                                                        <Text>Episodes</Text>
-                                                        <Input
-                                                            value={entry.episodes ?? ""}
-                                                            onChange={(episodes) => setEntry({ episodes })}
-                                                            inputProps={{ "aria-label": "Episodes" }}
-                                                        />
-                                                    </FormField>
-                                                </FormField>
-                                                <FormField>
-                                                    <Text style={{ gap: "32px" }}>Spoiler</Text>
-                                                    <Switch
-                                                        id={`entry-${entry.key}-spoiler`}
-                                                        isChecked={entry.spoiler}
-                                                        onCheckedChange={(spoiler) => setEntry({ spoiler })}
-                                                    />
-                                                </FormField>
-                                                <FormField>
-                                                    <Text style={{ gap: "16px" }}>NSFW</Text>
-                                                    <Switch
-                                                        id={`entry-${entry.key}-nsfw`}
-                                                        isChecked={entry.nsfw}
-                                                        onCheckedChange={(nsfw) => setEntry({ nsfw })}
-                                                    />
-                                                </FormField>
-                                            </FormFields>
-                                            <FormField>
-                                                <Text>Notes</Text>
-                                                <TextArea
-                                                    aria-label="Entry notes"
-                                                    value={entry.notes}
-                                                    onChange={(event) => setEntry({ notes: event.target.value })}
-                                                />
-                                            </FormField>
-                                        </ItemFields>
-                                    )}
+                                    renderItem={(entry, setEntry) => <EntryForm value={entry} setValue={setEntry} />}
                                 />
                             ),
                         }}

@@ -75,21 +75,25 @@ export function ResourceForm<T extends ResourceFormFields>({ value, setValue }: 
             </FormField>
             <FormField $span={1}>
                 <Text>Link</Text>
-                <Input value={value.link ?? ""} onChange={(link) => setValue({ ...value, link, dirty: true })} />
+                <Input
+                    value={value.link ?? ""}
+                    onChange={(link) => setValue({ ...value, link, dirty: true })}
+                />
             </FormField>
             <FormField $span={1}>
                 <Text>External ID</Text>
                 <NumberInput
                     value={value.external_id}
                     onChange={(external_id) => setValue({ ...value, external_id, dirty: true })}
-                    inputProps={{
-                        step: "any",
-                    }}
+                    inputProps={{ step: 1 }}
                 />
             </FormField>
             <FormField $span={1}>
                 <Text>As</Text>
-                <Input value={value.as ?? ""} onChange={(alias) => setValue({ ...value, as: alias, dirty: true })} />
+                <Input
+                    value={value.as ?? ""}
+                    onChange={(alias) => setValue({ ...value, as: alias, dirty: true })}
+                />
             </FormField>
         </FormGrid>
     );

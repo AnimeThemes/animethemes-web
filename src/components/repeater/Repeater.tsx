@@ -1,8 +1,15 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import styled from "styled-components";
 
 import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
-import { faCopy, faGripVertical, faPlus, faTrash } from "@fortawesome/free-solid-svg-icons";
+import {
+    faChevronDown,
+    faChevronRight,
+    faCopy,
+    faGripVertical,
+    faPlus,
+    faTrash,
+} from "@fortawesome/free-solid-svg-icons";
 import { Reorder, useDragControls } from "motion/react";
 
 import { Column } from "@/components/box/Flex";
@@ -64,6 +71,55 @@ const ItemBody = styled.div`
     min-width: 0;
     padding: 16px;
 `;
+
+const CollapseTrigger = styled.button`
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    text-align: left;
+    cursor: pointer;
+`;
+
+function RepeaterPanel({
+    title,
+    handle,
+    actions,
+    transparent,
+    initiallyCollapsed,
+    renderBody,
+}: {
+    title: ReactNode;
+    handle?: ReactNode;
+    actions: ReactNode;
+    transparent: boolean;
+    initiallyCollapsed?: boolean;
+    renderBody: () => ReactNode;
+}) {
+    const [collapsed, setCollapsed] = useState(initiallyCollapsed ?? false);
+    return (
+        <ItemPanel $transparent={transparent}>
+            <ItemHeader>
+                {handle}
+                <ItemTitle>
+                    {initiallyCollapsed === undefined ? (
+                        title
+                    ) : (
+                        <CollapseTrigger
+                            type="button"
+                            aria-expanded={!collapsed}
+                            onClick={() => setCollapsed(!collapsed)}
+                        >
+                            <Icon icon={collapsed ? faChevronRight : faChevronDown} /> {title}
+                        </CollapseTrigger>
+                    )}
+                </ItemTitle>
+                {actions}
+            </ItemHeader>
+            {!collapsed && <ItemBody>{renderBody()}</ItemBody>}
+        </ItemPanel>
+    );
+}
 
 const DragHandle = styled(Button)`
     cursor: grab;
@@ -135,6 +191,7 @@ interface RepeaterProps<T> {
     getKey: (item: T) => string | number;
     header?: ReactNode;
     itemTitle?: (item: T, index: number) => ReactNode;
+    initiallyCollapsed?: (item: T) => boolean;
     transparentItems?: boolean;
     createItem?: () => T;
     duplicateItem?: (item: T) => T;
@@ -158,6 +215,7 @@ export function Repeater<T>({
     getKey,
     header,
     itemTitle,
+    initiallyCollapsed,
     transparentItems = false,
     createItem,
     duplicateItem,
@@ -224,21 +282,26 @@ export function Repeater<T>({
                 <Icon icon={faTrash} />
             </Button>
         );
-        const content = renderItem(item, (changes) => updateItem(index, changes), index);
+        const content = () => renderItem(item, (changes) => updateItem(index, changes), index);
         const row = (handle?: ReactNode) =>
             itemTitle ? (
-                <ItemPanel key={key} $transparent={transparentItems}>
-                    <ItemHeader>
-                        {handle}
-                        <ItemTitle>{itemTitle(item, index)}</ItemTitle>
-                        {duplicate}
-                        {remove}
-                    </ItemHeader>
-                    <ItemBody>{content}</ItemBody>
-                </ItemPanel>
+                <RepeaterPanel
+                    key={key}
+                    title={itemTitle(item, index)}
+                    handle={handle}
+                    transparent={transparentItems}
+                    initiallyCollapsed={initiallyCollapsed?.(item)}
+                    actions={
+                        <>
+                            {duplicate}
+                            {remove}
+                        </>
+                    }
+                    renderBody={content}
+                />
             ) : (
                 <StyledRepeaterRow key={key} $align={alignItems}>
-                    <StyledRepeaterContent>{content}</StyledRepeaterContent>
+                    <StyledRepeaterContent>{content()}</StyledRepeaterContent>
                     {handle}
                     {duplicate}
                     {remove}

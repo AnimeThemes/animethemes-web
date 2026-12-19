@@ -180,6 +180,7 @@ interface ProfilePageProps extends SharedPageProps {
 }
 
 export default function ProfilePage({ me: meFragment }: ProfilePageProps) {
+    const { permissions } = useAuth();
     const { data } = useQuery(PROFILE_PAGE);
 
     const me = getFragmentData(PROFILE_PAGE_ME, data ? data?.me : meFragment);
@@ -234,6 +235,13 @@ export default function ProfilePage({ me: meFragment }: ProfilePageProps) {
                         </Column>
                         <LogoutButton />
                     </StyledHeaderTop>
+                    {permissions?.isModerator && (
+                        <Row style={{ "--justify-content": "flex-end" }}>
+                            <Button asChild variant="primary">
+                                <Link href="/submissions">Review submissions</Link>
+                            </Button>
+                        </Row>
+                    )}
                     {!me.emailVerifiedAt ? (
                         <Card $color="text-warning">
                             <Column style={{ "--gap": "8px" }}>

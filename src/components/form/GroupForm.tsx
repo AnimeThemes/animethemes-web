@@ -2,7 +2,6 @@ import type { Dispatch, SetStateAction } from "react";
 import styled from "styled-components";
 
 import { Input } from "@/components/form/Input";
-import type { GroupChoice } from "@/components/form/themeFields";
 import { Text } from "@/components/text/Text";
 import { toSlug } from "@/utils/createSlug";
 
@@ -11,6 +10,13 @@ const FormField = styled.div`
     gap: 6px;
     min-width: 0;
 `;
+
+export interface GroupChoice {
+    localId?: string;
+    id?: number;
+    name: string;
+    slug: string;
+}
 
 interface GroupFormProps {
     value: GroupChoice;
@@ -29,7 +35,6 @@ export function GroupForm({
                 <Input
                     value={value.name}
                     onChange={(name) => setValue({ ...value, name, slug: toSlug(name) })}
-                    inputProps={{ "aria-label": "Name" }}
                 />
             </FormField>
             <FormField>
@@ -37,7 +42,6 @@ export function GroupForm({
                 <Input
                     value={value.slug}
                     onChange={(slug) => setValue({ ...value, slug })}
-                    inputProps={{ "aria-label": "Slug" }}
                 />
             </FormField>
         </>

@@ -1,6 +1,7 @@
 import type { AnimeTarget } from "@/components/form/animeUpserts";
+import type { ArtistChoice } from "@/components/form/ArtistForm";
 import type { ResourceFormFields } from "@/components/form/ResourceForm";
-import type { ArtistChoice, SongChoice } from "@/components/form/themeFields";
+import type { SongChoice } from "@/components/form/SongForm";
 import { type FragmentType, getFragmentData, graphql } from "@/graphql/generated";
 import type { AnimePublicationTargetQuery, ResourceFormResourceFragment } from "@/graphql/generated/graphql";
 

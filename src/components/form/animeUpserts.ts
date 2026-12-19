@@ -2,11 +2,14 @@ import type { ApolloClient, TypedDocumentNode } from "@apollo/client";
 import type { VariablesOf } from "@graphql-typed-document-node/core";
 
 import type { AnimeFormFields } from "@/components/form/AnimeForm";
+import type { ArtistChoice } from "@/components/form/ArtistForm";
+import type { GroupChoice } from "@/components/form/GroupForm";
 import type { ResourceFormFields } from "@/components/form/ResourceForm";
 import type { SeriesFormFields } from "@/components/form/SeriesForm";
+import type { SongChoice } from "@/components/form/SongForm";
 import type { StudioFormFields } from "@/components/form/StudioForm";
 import type { SynonymsFormFields } from "@/components/form/SynonymsForm";
-import { type ArtistChoice, type GroupChoice, type SongChoice, type ThemeFields } from "@/components/form/themeFields";
+import type { ThemeFields } from "@/components/form/ThemeForm";
 import type { EntityRepeaterItem } from "@/components/repeater/EntityRepeater";
 import { graphql } from "@/graphql/generated";
 import type { SaveAnimeInput, SaveArtistInput } from "@/graphql/generated/graphql";
@@ -116,7 +119,8 @@ const contentUpserts = {
     `),
 };
 
-type Operation = keyof typeof contentUpserts;
+export type ContentSaveOperation = keyof typeof contentUpserts;
+type Operation = ContentSaveOperation;
 type InputFor<K extends Operation> = VariablesOf<(typeof contentUpserts)[K]>["input"];
 
 type EntityReference = number | { ref: string };
@@ -254,6 +258,10 @@ function buildSteps(
     }
 
     function artistRef(artist: ArtistChoice): EntityReference {
+        if (isSubmission && artist.id !== undefined) {
+            return artist.id;
+        }
+
         const resources = editedResources(artist.resources);
 
         const input = artist.original
@@ -360,6 +368,9 @@ function buildSteps(
     }
 
     for (const theme of themes) {
+        if (!theme.type || !theme.slug.trim()) {
+            throw new Error("Select a type and enter a slug for each theme.");
+        }
         const { group, song } = theme;
 
         const groupId =
@@ -388,6 +399,7 @@ function buildSteps(
             const updateOrder = song.staffOrderChanged || song.staff.some((staff) => staff.id === undefined);
 
             for (const [index, staff] of song.staff.entries()) {
+                if (!staff.artist) throw new Error(`Select an artist for every staff credit in ${theme.slug}.`);
                 const relevance = updateOrder ? index + 1 : staff.relevance;
                 const hasEditedArtist = staff.artist?.original || staff.member?.original;
 
@@ -448,6 +460,7 @@ function buildSteps(
         });
 
         for (const entry of theme.entries) {
+            if (entry.version == null) throw new Error(`Enter a version for every entry in ${theme.slug}.`);
             add({
                 operation: "saveEntry",
                 key: `entry:${entry.key}`,
@@ -567,6 +580,25 @@ export function buildAnimeUpserts(
 
 type SaveResult = Record<string, { id: number }>;
 type SaveVariables = { id?: number; input: object };
+
+export async function saveContentRecord(
+    client: ApolloClient,
+    operation: ContentSaveOperation,
+    id: number | undefined,
+    input: object,
+) {
+    const { data } = await client.mutate({
+        mutation: contentUpserts[operation] as TypedDocumentNode<SaveResult, SaveVariables>,
+        variables: { id, input },
+        fetchPolicy: "no-cache",
+    });
+
+    const saved = data?.[operation];
+
+    if (saved?.id === undefined) throw new Error("The server did not return an ID.");
+
+    return saved.id;
+}
 
 export type UpsertProgress = Map<string, { id: number; publishedId?: number; input: string }>;
 
@@ -708,21 +740,9 @@ async function applyUpserts(
 
             const id = isSubmission ? step.id : (previous?.id ?? step.id);
 
-            const mutation = contentUpserts[step.operation] as TypedDocumentNode<SaveResult, SaveVariables>;
+            const savedId = await saveContentRecord(client, step.operation, id, input);
 
-            const { data } = await client.mutate({
-                mutation,
-                variables: { id, input },
-                fetchPolicy: "no-cache",
-            });
-
-            const saved = data?.[step.operation];
-
-            if (saved?.id === undefined) {
-                throw new Error("The server did not return an ID.");
-            }
-
-            progress.set(step.key, { id: saved.id, publishedId: step.id, input: fingerprint });
+            progress.set(step.key, { id: savedId, publishedId: step.id, input: fingerprint });
         } catch (error) {
             const message = error instanceof Error ? error.message : "The server rejected the change.";
 

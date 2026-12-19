@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type SubmitEvent, useEffect, useRef, useState } from "react";
 import styled from "styled-components";
 import Link from "next/link";
 import { useRouter } from "next/router";
@@ -27,10 +27,11 @@ import { SeriesForm, type SeriesFormFields } from "@/components/form/SeriesForm"
 import { StudioForm, type StudioFormFields } from "@/components/form/StudioForm";
 import { SynonymsForm, type SynonymsFormFields } from "@/components/form/SynonymsForm";
 import { TextArea } from "@/components/form/TextArea";
-import type { ThemeFields } from "@/components/form/themeFields";
+import type { ThemeFields } from "@/components/form/ThemeForm";
 import { ThemesForm } from "@/components/form/ThemesForm";
 import { createRepeaterId, EntityRepeater, type EntityRepeaterItem } from "@/components/repeater/EntityRepeater";
 import { Repeater } from "@/components/repeater/Repeater";
+import { SubmissionList } from "@/components/submission/SubmissionList";
 import { Text } from "@/components/text/Text";
 import { Busy } from "@/components/utils/Busy";
 import { getFragmentData, graphql } from "@/graphql/generated";
@@ -122,7 +123,7 @@ const FormSectionTitle = styled(Text)`
     font-weight: 600;
 `;
 
-const tabs = ["General", "Themes", "Resources", "Series", "Studios"] as const;
+const tabs = ["General", "Themes", "Resources", "Series", "Studios", "Submissions"] as const;
 
 type FormTabType = (typeof tabs)[number];
 
@@ -318,15 +319,11 @@ interface AnimeEditorProps {
     canManagePublishedEntities: boolean;
 }
 
-function useUnsavedChanges(dirty: boolean) {
+function useUnsavedChanges() {
     const { events } = useRouter();
     const savedRef = useRef(false);
 
     useEffect(() => {
-        if (!dirty) {
-            return;
-        }
-
         const currentUrl = new URL(window.location.href);
         const historyState = window.history.state;
         const message = "Unsaved changes. Leave this page?";
@@ -373,7 +370,7 @@ function useUnsavedChanges(dirty: boolean) {
             window.removeEventListener("beforeunload", warnBeforeUnload);
             window.removeEventListener("unhandledrejection", ignoreCancelledNavigation, true);
         };
-    }, [dirty, events]);
+    }, [events]);
 
     return () => {
         savedRef.current = true;
@@ -471,18 +468,13 @@ function AnimeEditor({ target: loadedTarget, canManagePublishedEntities }: Anime
     }
 
     const draft: AnimeDraft = { anime: animeFields, themes, synonyms, resources, series, studios };
-    const draftSnapshot = JSON.stringify(draft);
-    const [initialDraft] = useState(draftSnapshot);
     const pendingDeletes: Array<ContentDeletion> = [
         ...deletions,
         ...studios.flatMap(({ entity }) =>
             (entity.removedResourceIds ?? []).map((id) => ({ kind: "resource" as const, id })),
         ),
     ];
-    const markSaved = useUnsavedChanges(
-        !published &&
-            (draftSnapshot !== initialDraft || pendingDeletes.length > 0 || !!submissionSources || !!submissionSteps),
-    );
+    const markSaved = useUnsavedChanges();
 
     function queueDelete(kind: ContentDeletion["kind"], publishedId: number | undefined, upsertKey: string) {
         if (!canManagePublishedEntities) {
@@ -523,11 +515,13 @@ function AnimeEditor({ target: loadedTarget, canManagePublishedEntities }: Anime
         return row;
     }
 
-    async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (publishing.current || published) {
+
+        if (publishing.current || published || activeTab === "Submissions") {
             return;
         }
+
         setError(undefined);
         setStatus(undefined);
 
@@ -573,8 +567,7 @@ function AnimeEditor({ target: loadedTarget, canManagePublishedEntities }: Anime
 
             if (result.isSubmission) {
                 setStatus(`Submission #${result.id} sent for review.`);
-                const slug = target?.draft.anime.slug;
-                setSavedDestination(slug ? `/anime/${encodeURIComponent(slug)}` : "/anime");
+                setSavedDestination(`/submissions/${result.id}`);
                 return;
             }
 
@@ -614,15 +607,22 @@ function AnimeEditor({ target: loadedTarget, canManagePublishedEntities }: Anime
                 <FormLayout>
                     <FormSidebar>
                         <Row $wrap style={{ "--gap": "8px", "--justify-content": "flex-end" }}>
-                            <Button type="submit" variant="primary" disabled={busy || published}>
+                            <Button
+                                type="submit"
+                                variant="primary"
+                                disabled={busy || published || activeTab === "Submissions"}
+                            >
                                 <Busy isBusy={busy}>Save</Busy>
                             </Button>
                         </Row>
-
                         {status && <Text role="status">{status}</Text>}
                         {savedDestination && (
                             <Text as={Link} href={savedDestination} link>
-                                {savedDestination === "/" ? "Go to homepage" : "Go to anime"}
+                                {savedDestination.startsWith("/submissions/")
+                                    ? "View submission"
+                                    : savedDestination === "/"
+                                      ? "Go to homepage"
+                                      : "Go to anime"}
                             </Text>
                         )}
                         {error && <Text role="alert">{error}</Text>}
@@ -630,16 +630,18 @@ function AnimeEditor({ target: loadedTarget, canManagePublishedEntities }: Anime
                             <Text role="status">Removals pending on save: {pendingDeletes.length}</Text>
                         )}
                         <Column style={{ "--gap": "4px" }}>
-                            {tabs.map((tab) => (
-                                <FormTab
-                                    key={tab}
-                                    type="button"
-                                    $active={activeTab === tab}
-                                    onClick={() => setActiveTab(tab)}
-                                >
-                                    {tab}
-                                </FormTab>
-                            ))}
+                            {tabs
+                                .filter((tab) => tab !== "Submissions" || (canManagePublishedEntities && target))
+                                .map((tab) => (
+                                    <FormTab
+                                        key={tab}
+                                        type="button"
+                                        $active={activeTab === tab}
+                                        onClick={() => setActiveTab(tab)}
+                                    >
+                                        {tab}
+                                    </FormTab>
+                                ))}
                         </Column>
                     </FormSidebar>
                     <FormContent
@@ -692,18 +694,22 @@ function AnimeEditor({ target: loadedTarget, canManagePublishedEntities }: Anime
                                 </FormSection>
                             </FormContent>
                         </div>
-                        <div data-form-tab="Themes" hidden={activeTab !== "Themes"}>
-                            <ThemesForm
-                                value={themes}
-                                onChange={setThemes}
-                                canManagePublishedEntities={canManagePublishedEntities}
-                                deletedSongIds={deletions.filter((item) => item.kind === "song").map((item) => item.id)}
-                                deletedStaffIds={deletions
-                                    .filter((item) => item.kind === "songStaff")
-                                    .map((item) => item.id)}
-                                onDelete={queueDelete}
-                            />
-                        </div>
+                        {activeTab === "Themes" && (
+                            <div data-form-tab="Themes">
+                                <ThemesForm
+                                    value={themes}
+                                    onChange={setThemes}
+                                    canManagePublishedEntities={canManagePublishedEntities}
+                                    deletedSongIds={deletions
+                                        .filter((item) => item.kind === "song")
+                                        .map((item) => item.id)}
+                                    deletedStaffIds={deletions
+                                        .filter((item) => item.kind === "songStaff")
+                                        .map((item) => item.id)}
+                                    onDelete={queueDelete}
+                                />
+                            </div>
+                        )}
                         {activeTab === "Resources" && (
                             <FormSection>
                                 <Repeater<ResourceFormFields>
@@ -816,6 +822,9 @@ function AnimeEditor({ target: loadedTarget, canManagePublishedEntities }: Anime
                                     onSave={async (draft, id) => ({ ...draft, id, dirty: true })}
                                 />
                             </FormSection>
+                        )}
+                        {activeTab === "Submissions" && canManagePublishedEntities && target && (
+                            <SubmissionList animeId={target.id} />
                         )}
                     </FormContent>
                 </FormLayout>

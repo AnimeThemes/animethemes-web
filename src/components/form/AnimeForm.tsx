@@ -51,7 +51,7 @@ export function AnimeForm<T extends AnimeFormFields>({ value, setValue }: AnimeF
                     <Input
                         value={value.title.romaji}
                         onChange={(newTitle) => setValue({ ...value, title: { ...value.title, romaji: newTitle }, slug: toSlug(newTitle) })}
-                        inputProps={{ "aria-label": "Romaji Title", required: true, pattern: ".*\\S.*" }}
+                        inputProps={{ required: true }}
                     />
                 </FormField>
                 <FormField>
@@ -59,7 +59,7 @@ export function AnimeForm<T extends AnimeFormFields>({ value, setValue }: AnimeF
                     <Input
                         value={value.slug ?? ""}
                         onChange={(newSlug) => setValue({ ...value, slug: newSlug })}
-                        inputProps={{ "aria-label": "Anime Slug", required: true, pattern: ".*\\S.*" }}
+                        inputProps={{ required: true }}
                     />
                 </FormField>
                 <FormField>
@@ -81,7 +81,7 @@ export function AnimeForm<T extends AnimeFormFields>({ value, setValue }: AnimeF
                     <NumberInput
                         value={value.year ?? null}
                         onChange={(newYear) => setValue({ ...value, year: newYear })}
-                        inputProps={{ step: "any" }}
+                        inputProps={{ step: 1 }}
                     />
                 </FormField>
                 <FormField $span={2}>
@@ -93,9 +93,7 @@ export function AnimeForm<T extends AnimeFormFields>({ value, setValue }: AnimeF
                         nullable
                         resettable
                     >
-                        <ListboxOption value={null} hidden>
-                            Select
-                        </ListboxOption>
+                        <ListboxOption value={null} hidden>Select</ListboxOption>
                         <ListboxOption value="WINTER">Winter</ListboxOption>
                         <ListboxOption value="SPRING">Spring</ListboxOption>
                         <ListboxOption value="SUMMER">Summer</ListboxOption>

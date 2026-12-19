@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type ReactNode, type SubmitEvent, useState } from "react";
 import styled from "styled-components";
 
 import { Row } from "@/components/box/Flex";
@@ -54,7 +54,7 @@ function ShuffleForm({ onSuccess, onCancel }: ShuffleFormProps) {
 
     const { playRandomThemes } = useRandomThemes();
 
-    async function submit(event: FormEvent) {
+    async function submit(event: SubmitEvent) {
         event.preventDefault();
 
         setBusy(true);

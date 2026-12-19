@@ -40,7 +40,10 @@ export function SynonymsForm<T extends SynonymsFormFields>({ value, setValue }: 
             </FormField>
             <FormField>
                 <Text>Text</Text>
-                <Input value={value.text} onChange={(text) => setValue({ ...value, text })} />
+                <Input
+                    value={value.text}
+                    onChange={(text) => setValue({ ...value, text })}
+                />
             </FormField>
         </>
     );
