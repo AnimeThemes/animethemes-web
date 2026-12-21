@@ -3,6 +3,7 @@ import { useRouter } from "next/router";
 import { skipToken, useQuery } from "@apollo/client/react";
 
 import { LoginGate } from "@/components/auth/LoginGate";
+import { Card } from "@/components/card/Card";
 import { ArtistEditor, type EditableArtist } from "@/components/editor/ArtistEditor";
 import { toArtistChoice, toArtistDetails } from "@/components/form/ArtistForm";
 import { SEO } from "@/components/seo/SEO";
@@ -57,12 +58,18 @@ export default function ArtistEditPage() {
     if (!router.isReady || (!me && isLoading) || loading) {
         content = <Text role="status">Loading form…</Text>;
     } else if (!me) {
-        content = <LoginGate />;
+        content = (
+            <Card>
+                <LoginGate />
+            </Card>
+        );
     } else if (!canOpenEditor) {
         content = (
-            <Text role="alert">
-                {permissions?.canCreateSubmission.reason ?? "You do not have permission to create a submission."}
-            </Text>
+            <Card $color="text-warning">
+                <Text role="alert">
+                    {permissions?.canCreateSubmission.reason ?? "You do not have permission to create a submission."}
+                </Text>
+            </Card>
         );
     } else if (error) {
         content = <Text role="alert">{error.message}</Text>;

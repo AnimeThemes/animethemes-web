@@ -173,7 +173,7 @@ export function EntryMediaDialog({ entryId, title, onClose }: { entryId: number;
     }
 
     return (
-        <EntityModal title={title} onClose={onClose} width={1360} minHeight={760}>
+        <EntityModal title={title} onClose={onClose} width={1360}>
             <Column style={{ "--gap": "24px" }}>
                 <Column style={{ "--gap": "16px" }}>{content}</Column>
                 <Row style={{ "--justify-content": "flex-end" }}>
