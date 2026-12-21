@@ -44,6 +44,7 @@ import { SearchFilterGroup } from "@/components/search-filter/SearchFilterGroup"
 import { SearchFilterSortBy } from "@/components/search-filter/SearchFilterSortBy";
 import { SEO } from "@/components/seo/SEO";
 import { Text } from "@/components/text/Text";
+import { Toast } from "@/components/toast/Toast";
 import { Busy } from "@/components/utils/Busy";
 import { Collapse } from "@/components/utils/Collapse";
 import { HeightTransition } from "@/components/utils/HeightTransition";
@@ -54,6 +55,7 @@ import PlayerContext, {
     WATCH_LIST_ITEM_THEME,
     WATCH_LIST_ITEM_VIDEO,
 } from "@/context/playerContext";
+import { useToasts } from "@/context/toastContext";
 import createApolloClient from "@/graphql/createApolloClient";
 import { type FragmentType, getFragmentData, graphql } from "@/graphql/generated";
 import useInfiniteScroll from "@/hooks/useInfiniteScroll";
@@ -71,6 +73,7 @@ import {
     UNSORTED,
 } from "@/utils/comparators";
 import createVideoSlug from "@/utils/createVideoSlug";
+import { getErrorMessage } from "@/utils/errorHandling";
 import extractImages from "@/utils/extractImages";
 import type { SharedPageProps } from "@/utils/getSharedPageProps";
 import getSharedPageProps from "@/utils/getSharedPageProps";
@@ -201,6 +204,7 @@ export const PLAYLIST_DETAIL_PAGE_PERMISSIONS = graphql(`
 `);
 
 const TRACK_PAGE_SIZE = 50;
+const TRACK_LOAD_ALL_PAGE_SIZE = 100;
 
 const PLAYLIST_DETAIL_PAGE_QUERY = graphql(`
     query PlaylistDetailPagePlaylist($playlistId: String!, $pagination: PaginationInput) {
@@ -253,7 +257,9 @@ export default function PlaylistDetailPage({
 
     const {
         data: playlistData,
+        client,
         fetchMore,
+        updateQuery,
         networkStatus,
     } = useQuery(PLAYLIST_DETAIL_PAGE_QUERY, {
         variables: { playlistId: initialPlaylist.id, pagination: { first: TRACK_PAGE_SIZE } },
@@ -275,6 +281,8 @@ export default function PlaylistDetailPage({
 
     const [showFilter, toggleShowFilter] = useToggle();
     const [sortBy, setSortBy] = useState<keyof typeof comparators>(UNSORTED);
+    const [pendingSortBy, setPendingSortBy] = useState<keyof typeof comparators>();
+    const { dispatchToast } = useToasts();
 
     const [isDescriptionEditable, setDescriptionEditable] = useState(false);
     const [description, setDescription] = useState(playlist.description ?? "");
@@ -311,21 +319,48 @@ export default function PlaylistDetailPage({
     );
 
     const loadRemainingTracks = useCallback(async () => {
-        const loaded: Array<ResultOf<typeof PLAYLIST_DETAIL_PAGE_TRACK>> = [];
-        let cursor = tracksPageInfo.endCursor;
-        let hasNextPage = tracksPageInfo.hasNextPage;
+        const nodes: Array<NonNullable<ResultOf<typeof PLAYLIST_DETAIL_PAGE_QUERY>["playlist"]>["tracks"]["nodes"]> =
+            [];
+        let pageInfo = tracksPageInfo;
 
-        while (hasNextPage && cursor) {
-            const { data } = await loadTrackPage(cursor);
+        while (pageInfo.hasNextPage && pageInfo.endCursor) {
+            const { data } = await client.query({
+                query: PLAYLIST_DETAIL_PAGE_QUERY,
+                variables: {
+                    playlistId: initialPlaylist.id,
+                    pagination: { first: TRACK_LOAD_ALL_PAGE_SIZE, after: pageInfo.endCursor },
+                },
+                fetchPolicy: "no-cache",
+            });
             const page = data?.playlist?.tracks;
 
-            loaded.push(...getFragmentData(PLAYLIST_DETAIL_PAGE_TRACK, page?.nodes ?? []));
-            cursor = page?.pageInfo.endCursor;
-            hasNextPage = page?.pageInfo.hasNextPage ?? false;
+            if (!page) break;
+
+            nodes.push(page.nodes);
+            pageInfo = page.pageInfo;
         }
 
-        return loaded;
-    }, [loadTrackPage, tracksPageInfo]);
+        const loaded = nodes.flat();
+
+        updateQuery((_, { complete, previousData: previous }) => {
+            if (!complete || !previous.playlist) return;
+
+            const known = new Set(previous.playlist.tracks.nodes.map((track) => track.id));
+
+            return {
+                playlist: {
+                    ...previous.playlist,
+                    tracks: {
+                        ...previous.playlist.tracks,
+                        pageInfo: { ...previous.playlist.tracks.pageInfo, ...pageInfo },
+                        nodes: [...previous.playlist.tracks.nodes, ...loaded.filter((track) => !known.has(track.id))],
+                    },
+                },
+            };
+        });
+
+        return getFragmentData(PLAYLIST_DETAIL_PAGE_TRACK, loaded);
+    }, [client, initialPlaylist.id, tracksPageInfo, updateQuery]);
 
     const loadAllTracksSorted = useCallback(async () => {
         const remaining = await loadRemainingTracks();
@@ -337,13 +372,26 @@ export default function PlaylistDetailPage({
 
     const { loadMoreRef, paginationError, retry } = useInfiniteScroll({
         cursor: tracksPageInfo.endCursor,
-        enabled: tracksPageInfo.hasNextPage && sortBy === UNSORTED && networkStatus === NetworkStatus.ready,
+        enabled:
+            tracksPageInfo.hasNextPage &&
+            sortBy === UNSORTED &&
+            !pendingSortBy &&
+            networkStatus === NetworkStatus.ready,
         loadMore: loadTrackPage,
     });
 
-    function changeSort(value: keyof typeof comparators) {
+    async function changeSort(value: keyof typeof comparators) {
         if (value !== UNSORTED && tracksPageInfo.hasNextPage) {
-            void loadRemainingTracks();
+            setPendingSortBy(value);
+
+            try {
+                await loadRemainingTracks();
+            } catch (error) {
+                dispatchToast("playlist-sort", <Toast>{getErrorMessage(error, "Unable to load all tracks.")}</Toast>);
+                return;
+            } finally {
+                setPendingSortBy(undefined);
+            }
         }
 
         startTransition(() => setSortBy(value));
@@ -514,7 +562,10 @@ export default function PlaylistDetailPage({
                     </StyledHeader>
                     <Collapse collapse={!showFilter}>
                         <SearchFilterGroup>
-                            <SearchFilterSortBy value={sortBy} setValue={changeSort}>
+                            <SearchFilterSortBy
+                                value={pendingSortBy ?? sortBy}
+                                setValue={(value) => void changeSort(value)}
+                            >
                                 <SearchFilterSortBy.Option value={UNSORTED}>Custom</SearchFilterSortBy.Option>
                                 <SearchFilterSortBy.Option value={RANK_DESC}>Reversed</SearchFilterSortBy.Option>
                                 <SearchFilterSortBy.Option value={SONG_A_Z}>A ➜ Z (Song)</SearchFilterSortBy.Option>
@@ -539,7 +590,7 @@ export default function PlaylistDetailPage({
                     <InfiniteListFooter
                         loadMoreRef={loadMoreRef}
                         hasNextPage={tracksPageInfo.hasNextPage && sortBy === UNSORTED}
-                        isLoadingMore={networkStatus === NetworkStatus.fetchMore}
+                        isLoadingMore={networkStatus === NetworkStatus.fetchMore || pendingSortBy !== undefined}
                         paginationError={paginationError}
                         retry={retry}
                     />

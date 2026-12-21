@@ -5,6 +5,7 @@ import { skipToken, useQuery } from "@apollo/client/react";
 
 import { LoginGate } from "@/components/auth/LoginGate";
 import { DeleteContentButton } from "@/components/button/DeleteContentButton";
+import { Card } from "@/components/card/Card";
 import { StudioSummaryCard } from "@/components/card/StudioSummaryCard";
 import { SummaryCard } from "@/components/card/SummaryCard";
 import { AnimeForm, type AnimeFormFields } from "@/components/form/AnimeForm";
@@ -255,14 +256,20 @@ export function AnimeEditorPage({ slug }: { slug?: string }) {
     }
 
     if (!me) {
-        return <LoginGate />;
+        return (
+            <Card>
+                <LoginGate />
+            </Card>
+        );
     }
 
     if (!canOpenEditor) {
         return (
-            <Text role="alert">
-                {permissions?.canCreateSubmission.reason ?? "You do not have permission to create a submission."}
-            </Text>
+            <Card $color="text-warning">
+                <Text role="alert">
+                    {permissions?.canCreateSubmission.reason ?? "You do not have permission to create a submission."}
+                </Text>
+            </Card>
         );
     }
 

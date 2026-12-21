@@ -34,6 +34,7 @@ import { SearchFilterGroup } from "@/components/search-filter/SearchFilterGroup"
 import { SearchFilterSortBy } from "@/components/search-filter/SearchFilterSortBy";
 import { SEO } from "@/components/seo/SEO";
 import { Text } from "@/components/text/Text";
+import { Toast } from "@/components/toast/Toast";
 import { Collapse } from "@/components/utils/Collapse";
 import { InfiniteListFooter } from "@/components/utils/InfiniteListFooter";
 import PlayerContext, {
@@ -42,6 +43,7 @@ import PlayerContext, {
     WATCH_LIST_ITEM_THEME,
     WATCH_LIST_ITEM_VIDEO,
 } from "@/context/playerContext";
+import { useToasts } from "@/context/toastContext";
 import createApolloClient from "@/graphql/createApolloClient";
 import { getFragmentData, graphql } from "@/graphql/generated";
 import useInfiniteScroll from "@/hooks/useInfiniteScroll";
@@ -59,6 +61,7 @@ import {
     UNSORTED,
 } from "@/utils/comparators";
 import createVideoSlug from "@/utils/createVideoSlug";
+import { getErrorMessage } from "@/utils/errorHandling";
 import extractImages from "@/utils/extractImages";
 import type { SharedPageProps } from "@/utils/getSharedPageProps";
 import getSharedPageProps from "@/utils/getSharedPageProps";
@@ -148,6 +151,7 @@ export const FAVORITES_PAGE_FAVORITE = graphql(`
 `);
 
 const FAVORITE_PAGE_SIZE = 50;
+const FAVORITE_LOAD_ALL_PAGE_SIZE = 100;
 
 export const FAVORITES_PAGE_QUERY = graphql(`
     query UserFavoritesPage($name: String!, $pagination: PaginationInput) {
@@ -199,12 +203,12 @@ export default function FavoritesPage({
     canUpdateFavorites: initialCanUpdate,
     canDeleteFavorites: initialCanDelete,
 }: FavoritesPageProps) {
-    const { data, fetchMore, networkStatus } = useQuery(FAVORITES_PAGE_QUERY, {
+    const { data, client, fetchMore, updateQuery, networkStatus } = useQuery(FAVORITES_PAGE_QUERY, {
         variables: { name: username, pagination: { first: FAVORITE_PAGE_SIZE } },
         notifyOnNetworkStatusChange: true,
     });
 
-    const favorites = (data ? extractValidFavorites(data) : null) ?? favoriteFragments;
+    const favorites = (data ? extractValidFavorites(data.user?.favorites.nodes) : null) ?? favoriteFragments;
     const favoritesPageInfo = data?.user?.favorites.pageInfo ?? initialFavoritesPageInfo;
     const favoritesCount = data?.user?.favoritesCount ?? initialFavoritesCount;
     const canReorder = data?.user?.permissions?.canUpdateFavorites ?? initialCanUpdate;
@@ -215,6 +219,8 @@ export default function FavoritesPage({
 
     const [showFilter, toggleShowFilter] = useToggle();
     const [sortBy, setSortBy] = useState<keyof typeof comparators>(UNSORTED);
+    const [pendingSortBy, setPendingSortBy] = useState<keyof typeof comparators>();
+    const { dispatchToast } = useToasts();
 
     const [favoritesPrevious, setFavoritesPrevious] = useState(favorites);
     const [favoritesSortedByUser, setFavoritesSortedByUser] = useState(favorites);
@@ -245,20 +251,50 @@ export default function FavoritesPage({
     );
 
     const loadRemainingFavorites = useCallback(async () => {
-        const loaded: Array<ResultOf<typeof FAVORITES_PAGE_FAVORITE>> = [];
-        let cursor = favoritesPageInfo.endCursor;
-        let hasNextPage = favoritesPageInfo.hasNextPage;
+        const nodes: Array<NonNullable<ResultOf<typeof FAVORITES_PAGE_QUERY>["user"]>["favorites"]["nodes"]> = [];
+        let pageInfo = favoritesPageInfo;
 
-        while (hasNextPage && cursor) {
-            const { data } = await loadFavoritePage(cursor);
+        while (pageInfo.hasNextPage && pageInfo.endCursor) {
+            const { data } = await client.query({
+                query: FAVORITES_PAGE_QUERY,
+                variables: {
+                    name: username,
+                    pagination: { first: FAVORITE_LOAD_ALL_PAGE_SIZE, after: pageInfo.endCursor },
+                },
+                fetchPolicy: "no-cache",
+            });
+            const page = data?.user?.favorites;
 
-            loaded.push(...(extractValidFavorites(data) ?? []));
-            cursor = data?.user?.favorites.pageInfo.endCursor;
-            hasNextPage = data?.user?.favorites.pageInfo.hasNextPage ?? false;
+            if (!page) break;
+
+            nodes.push(page.nodes);
+            pageInfo = page.pageInfo;
         }
 
-        return loaded;
-    }, [favoritesPageInfo, loadFavoritePage]);
+        const loaded = nodes.flat();
+
+        updateQuery((_, { complete, previousData: previous }) => {
+            if (!complete || !previous.user) return;
+
+            const known = new Set(previous.user.favorites.nodes.map((favorite) => favorite.id));
+
+            return {
+                user: {
+                    ...previous.user,
+                    favorites: {
+                        ...previous.user.favorites,
+                        pageInfo: { ...previous.user.favorites.pageInfo, ...pageInfo },
+                        nodes: [
+                            ...previous.user.favorites.nodes,
+                            ...loaded.filter((favorite) => !known.has(favorite.id)),
+                        ],
+                    },
+                },
+            };
+        });
+
+        return extractValidFavorites(loaded) ?? [];
+    }, [client, favoritesPageInfo, updateQuery, username]);
 
     const loadAllFavoritesSorted = useCallback(async () => {
         const remaining = await loadRemainingFavorites();
@@ -271,13 +307,29 @@ export default function FavoritesPage({
 
     const { loadMoreRef, paginationError, retry } = useInfiniteScroll({
         cursor: favoritesPageInfo.endCursor,
-        enabled: favoritesPageInfo.hasNextPage && sortBy === UNSORTED && networkStatus === NetworkStatus.ready,
+        enabled:
+            favoritesPageInfo.hasNextPage &&
+            sortBy === UNSORTED &&
+            !pendingSortBy &&
+            networkStatus === NetworkStatus.ready,
         loadMore: loadFavoritePage,
     });
 
-    function changeSort(value: keyof typeof comparators) {
+    async function changeSort(value: keyof typeof comparators) {
         if (value !== UNSORTED && favoritesPageInfo.hasNextPage) {
-            void loadRemainingFavorites();
+            setPendingSortBy(value);
+
+            try {
+                await loadRemainingFavorites();
+            } catch (error) {
+                dispatchToast(
+                    "favorites-sort",
+                    <Toast>{getErrorMessage(error, "Unable to load all favorites.")}</Toast>,
+                );
+                return;
+            } finally {
+                setPendingSortBy(undefined);
+            }
         }
 
         startTransition(() => setSortBy(value));
@@ -404,7 +456,10 @@ export default function FavoritesPage({
                     </StyledHeader>
                     <Collapse collapse={!showFilter}>
                         <SearchFilterGroup>
-                            <SearchFilterSortBy value={sortBy} setValue={changeSort}>
+                            <SearchFilterSortBy
+                                value={pendingSortBy ?? sortBy}
+                                setValue={(value) => void changeSort(value)}
+                            >
                                 <SearchFilterSortBy.Option value={UNSORTED}>Unsorted</SearchFilterSortBy.Option>
                                 <SearchFilterSortBy.Option value={SONG_A_Z}>A ➜ Z (Song)</SearchFilterSortBy.Option>
                                 <SearchFilterSortBy.Option value={SONG_Z_A}>Z ➜ A (Song)</SearchFilterSortBy.Option>
@@ -426,7 +481,7 @@ export default function FavoritesPage({
                     <InfiniteListFooter
                         loadMoreRef={loadMoreRef}
                         hasNextPage={favoritesPageInfo.hasNextPage && sortBy === UNSORTED}
-                        isLoadingMore={networkStatus === NetworkStatus.fetchMore}
+                        isLoadingMore={networkStatus === NetworkStatus.fetchMore || pendingSortBy !== undefined}
                         paginationError={paginationError}
                         retry={retry}
                     />
@@ -682,7 +737,7 @@ export const getServerSideProps: GetServerSideProps<FavoritesPageProps, Favorite
         variables: { name: params.username, pagination: { first: FAVORITE_PAGE_SIZE } },
     });
 
-    const favorites = extractValidFavorites(data);
+    const favorites = extractValidFavorites(data?.user?.favorites.nodes);
 
     if (!favorites || !data?.user) {
         return {
@@ -706,8 +761,10 @@ export const getServerSideProps: GetServerSideProps<FavoritesPageProps, Favorite
     };
 };
 
-function extractValidFavorites(data: ResultOf<typeof FAVORITES_PAGE_QUERY> | null | undefined) {
-    const favorites = getFragmentData(FAVORITES_PAGE_FAVORITE, data?.user?.favorites.nodes);
+function extractValidFavorites(
+    nodes: NonNullable<ResultOf<typeof FAVORITES_PAGE_QUERY>["user"]>["favorites"]["nodes"] | undefined,
+) {
+    const favorites = getFragmentData(FAVORITES_PAGE_FAVORITE, nodes);
 
     if (!favorites) {
         return null;

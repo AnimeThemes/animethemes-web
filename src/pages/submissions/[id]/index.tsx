@@ -621,7 +621,9 @@ export default function SubmissionReviewPage() {
             {!router.isReady || isLoading ? (
                 <Text role="status">Loading…</Text>
             ) : !me ? (
-                <LoginGate />
+                <Card>
+                    <LoginGate />
+                </Card>
             ) : isValidId ? (
                 <SubmissionReview key={`${id}:${me.id}`} id={id} canModerate={permissions?.isModerator ?? false} />
             ) : (
