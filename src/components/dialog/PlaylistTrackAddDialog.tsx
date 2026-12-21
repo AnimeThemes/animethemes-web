@@ -88,8 +88,10 @@ export const PLAYLIST_TRACK_ADD_FORM_PLAYLIST = graphql(`
                 nodes {
                     ...PlaylistTrackAddCardPlaylist
                     id
-                    tracks(filter: { entryId: $entryId, videoId: $videoId }) {
-                        ...PlaylistTrackAddCardTrack
+                    tracks(filter: { entryId: $entryId, videoId: $videoId }, pagination: { first: 1 }) {
+                        nodes {
+                            ...PlaylistTrackAddCardTrack
+                        }
                     }
                 }
             }
@@ -136,7 +138,7 @@ function PlaylistTrackAddForm({ video, entry, onCancel }: PlaylistTrackAddFormPr
                         <PlaylistTrackAddCard
                             key={playlist.id}
                             playlist={playlist}
-                            track={playlist.tracks[0] ?? null}
+                            track={playlist.tracks.nodes[0] ?? null}
                             video={video}
                             entry={entry}
                         />

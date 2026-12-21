@@ -52,6 +52,7 @@ type SongResult = NonNullable<AnimeResult["themes"][number]["song"]>;
 export function toSongChoice(song: SongResult): SongChoice {
     return {
         ...song,
+        resources: getFragmentData(resourceFormResource, song.resourcesV2).map(toResourceFields),
         staff: [...song.staff]
             .sort((a, b) => a.relevance - b.relevance)
             .map((staff) => {
@@ -77,6 +78,7 @@ export function toSongChoice(song: SongResult): SongChoice {
 export function toAnimeTarget(anime: AnimeResult): AnimeTarget {
     return {
         id: anime.id,
+        images: anime.imagesV2.filter((image) => image.facet === "LARGE_COVER"),
         draft: {
             anime: {
                 slug: anime.slug,
@@ -84,16 +86,31 @@ export function toAnimeTarget(anime: AnimeResult): AnimeTarget {
                 season: anime.season,
                 format: anime.format,
                 synopsis: anime.synopsis,
+                modNotes: anime.modNotes,
                 title: anime.title,
             },
             themes: anime.themes.map((theme) => ({
                 ...theme,
                 key: String(theme.id),
+                staff: [...theme.staff]
+                    .sort((a, b) => a.relevance - b.relevance)
+                    .map((staff) => {
+                        const artist = toArtistChoice(staff.artist);
+                        const original = {
+                            artistId: artist.id,
+                            role: staff.role,
+                            alias: staff.alias ?? null,
+                            relevance: staff.relevance,
+                        };
+
+                        return { ...original, key: String(staff.id), id: staff.id, artist, original };
+                    }),
                 song: theme.song && toSongChoice(theme.song),
                 entries: theme.entries.map((entry) => ({
                     ...entry,
                     key: String(entry.id),
                     notes: entry.notes ?? "",
+                    resources: getFragmentData(resourceFormResource, entry.resources).map(toResourceFields),
                 })),
             })),
             synonyms: anime.synonyms.map((synonym) => ({

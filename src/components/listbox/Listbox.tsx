@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import styled from "styled-components";
 
 import { faCheck, faSort, faXmark } from "@fortawesome/free-solid-svg-icons";
@@ -134,10 +134,12 @@ export function Listbox({
     };
     const radixDefaultValue = defaultValue === null ? NULL_VALUE : defaultValue;
 
-    const portalContainer =
-        typeof document !== "undefined"
-            ? document.querySelector<HTMLElement>("dialog[open]")
-            : null;
+    const triggerRef = useRef<HTMLButtonElement | null>(null);
+    const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null);
+
+    useEffect(() => {
+        setPortalContainer(triggerRef.current?.closest("dialog") ?? null);
+    }, []);
 
     return (
         <RadixSelect.Root
@@ -147,7 +149,15 @@ export function Listbox({
             required={required && !nullable}
             {...props}
         >
-            <RadixSelect.Trigger asChild ref={ref}>
+            <RadixSelect.Trigger
+                asChild
+                ref={(node: HTMLButtonElement | null) => {
+                    triggerRef.current = node;
+                    if (ref) {
+                        (ref as { current: HTMLButtonElement | null }).current = node;
+                    }
+                }}
+            >
                 <StyledListboxButton
                     aria-label={ariaLabel}
                     aria-required={required || undefined}
@@ -180,7 +190,7 @@ export function Listbox({
                     onChange={() => {}}
                 />
             )}
-            <StyledListboxPopover container={portalContainer}>
+            <StyledListboxPopover container={portalContainer ?? undefined}>
                 <StyledListboxList
                     position="popper"
                     sideOffset={8}

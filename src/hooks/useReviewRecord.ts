@@ -42,6 +42,8 @@ const saveOperations: Record<ReviewKind, ContentSaveOperation> = {
     animeStudio: "saveAnimeStudio",
     resource: "saveResource",
     synonym: "saveSynonym",
+    artistMember: "saveArtistMember",
+    themeStaff: "saveThemeStaff",
 };
 
 /**

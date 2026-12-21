@@ -1,10 +1,4 @@
-import {
-    type Dispatch,
-    type ReactNode,
-    type SetStateAction,
-    useRef,
-    useState,
-} from "react";
+import { type Dispatch, type ReactNode, type SetStateAction, useRef, useState } from "react";
 import styled from "styled-components";
 
 import { Button } from "@/components/button/Button";
@@ -43,10 +37,7 @@ export interface EntityCreateModalProps<TDraft> {
     title: string;
     submitLabel?: string;
     initialValue: () => TDraft;
-    renderFields: (
-        value: TDraft,
-        setValue: Dispatch<SetStateAction<TDraft>>,
-    ) => ReactNode;
+    renderFields: (value: TDraft, setValue: Dispatch<SetStateAction<TDraft>>) => ReactNode;
     isValid?: (value: TDraft) => boolean;
     onCreate: (value: TDraft) => void | Promise<void>;
     onClose: () => void;
@@ -86,11 +77,7 @@ export function EntityCreateModal<TDraft>({
         try {
             await onCreate(value);
         } catch (error) {
-            setError(
-                error instanceof Error
-                    ? error.message
-                    : "Failed to save entity.",
-            );
+            setError(error instanceof Error ? error.message : "Failed to save entity.");
         } finally {
             savingRef.current = false;
             setSaving(false);
@@ -98,7 +85,7 @@ export function EntityCreateModal<TDraft>({
     };
 
     return (
-        <EntityModal title={title} onClose={handleClose} width={1080}>
+        <EntityModal title={title} onClose={handleClose} width={1360}>
             <FormContent
                 onKeyDown={(event) => {
                     if (
@@ -120,16 +107,16 @@ export function EntityCreateModal<TDraft>({
                     </ErrorMessage>
                 )}
                 <Actions>
-                    <Button type="button" disabled={saving} onClick={handleClose}>Cancel</Button>
+                    <Button type="button" disabled={saving} onClick={handleClose}>
+                        Cancel
+                    </Button>
                     <Button
                         type="button"
                         variant="primary"
                         disabled={!valid || saving}
                         onClick={() => void handleSubmit()}
                     >
-                        <Busy isBusy={saving}>
-                            {submitLabel}
-                        </Busy>
+                        <Busy isBusy={saving}>{submitLabel}</Busy>
                     </Button>
                 </Actions>
             </FormContent>

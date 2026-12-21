@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { Column } from "@/components/box/Flex";
 import { AnimeSummaryCard } from "@/components/card/AnimeSummaryCard";
+import { ArtistSummaryCard } from "@/components/card/ArtistSummaryCard";
 import { SubmissionStatusBadge } from "@/components/tag/SubmissionStatusBadge";
 import { MultilineText } from "@/components/text/MultilineText";
 import { Text } from "@/components/text/Text";
@@ -22,9 +23,15 @@ export function SubmissionModerationDetails({ submission }: { submission: Review
     return (
         <Column style={{ "--gap": "20px" }}>
             <Text variant="h2">Moderation</Text>
-            <DetailItem label="Linked anime">
-                {submission.anime ? <AnimeSummaryCard anime={submission.anime} /> : <Text>Unlinked</Text>}
-            </DetailItem>
+            {submission.type === "ARTIST" ? (
+                <DetailItem label="Linked artist">
+                    {submission.artist ? <ArtistSummaryCard artist={submission.artist} /> : <Text>Unlinked</Text>}
+                </DetailItem>
+            ) : (
+                <DetailItem label="Linked anime">
+                    {submission.anime ? <AnimeSummaryCard anime={submission.anime} /> : <Text>Unlinked</Text>}
+                </DetailItem>
+            )}
             <DetailItem label="Assigned moderator">
                 <Text>{submission.moderator?.name || "Unassigned"}</Text>
             </DetailItem>

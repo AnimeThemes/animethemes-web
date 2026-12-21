@@ -1,13 +1,14 @@
-import { type ReactNode,useEffect, useId, useRef } from "react";
+import { type ReactNode, useEffect, useId, useRef } from "react";
 import styled from "styled-components";
 
 import { Text } from "@/components/text/Text";
 import theme from "@/theme";
 
-const Dialog = styled.dialog<{ $width: number }>`
+const Dialog = styled.dialog<{ $width: number; $minHeight?: number }>`
     box-sizing: border-box;
     width: min(${({ $width }) => $width}px, calc(100% - 32px));
-    max-height: 85vh;
+    min-height: ${({ $minHeight }) => ($minHeight ? `min(${$minHeight}px, 90vh)` : "auto")};
+    max-height: 90vh;
     margin: auto;
     padding: 24px;
     border: 1px solid rgba(255, 255, 255, 0.1);
@@ -34,21 +35,29 @@ interface EntityModalProps {
     title: string;
     onClose: () => void;
     width?: number;
+    minHeight?: number;
     children: ReactNode;
     closeOnOutsideClick?: boolean;
 }
 
-export function EntityModal({ title, onClose, width = 720, children, closeOnOutsideClick = false }: EntityModalProps) {
+export function EntityModal({
+    title,
+    onClose,
+    width = 720,
+    minHeight,
+    children,
+    closeOnOutsideClick = false,
+}: EntityModalProps) {
     const ref = useRef<HTMLDialogElement>(null);
     const titleId = useId();
 
     useEffect(() => {
         const dialog = ref.current;
-    
+
         if (dialog && !dialog.open) {
             dialog.showModal();
         }
-    
+
         return () => {
             if (dialog?.open) {
                 dialog.close();
@@ -62,6 +71,7 @@ export function EntityModal({ title, onClose, width = 720, children, closeOnOuts
         <Dialog
             ref={ref}
             $width={width}
+            $minHeight={minHeight}
             aria-labelledby={titleId}
             onCancel={(event) => {
                 event.preventDefault();
@@ -70,22 +80,24 @@ export function EntityModal({ title, onClose, width = 720, children, closeOnOuts
             onClick={(event) => {
                 if (!closeOnOutsideClick) return;
                 if (event.target !== event.currentTarget) return;
-        
+
                 const rect = event.currentTarget.getBoundingClientRect();
-        
+
                 const isOutside =
                     event.clientX < rect.left ||
                     event.clientX > rect.right ||
                     event.clientY < rect.top ||
                     event.clientY > rect.bottom;
-        
+
                 if (isOutside) {
                     onClose();
                 }
             }}
         >
             <Header>
-                <Text><span id={titleId}>{title}</span></Text>
+                <Text>
+                    <span id={titleId}>{title}</span>
+                </Text>
             </Header>
             {children}
         </Dialog>

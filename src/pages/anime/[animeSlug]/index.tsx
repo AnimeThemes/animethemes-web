@@ -15,6 +15,7 @@ import { ExternalLink } from "@/components/external-link/ExternalLink";
 import { AnimeThemeFilter } from "@/components/filter/AnimeThemeFilter";
 import { CoverImage } from "@/components/image/CoverImage";
 import { Markdown } from "@/components/markdown/Markdown";
+import { AnimeModNotes } from "@/components/moderation/AnimeModNotes";
 import { SEO } from "@/components/seo/SEO";
 import { Text } from "@/components/text/Text";
 import { HeightTransition } from "@/components/utils/HeightTransition";
@@ -138,8 +139,9 @@ export default function AnimeDetailPage({ anime: animeFragment, synopsisMarkdown
                         alt={`Cover image of ${anime.title.romaji}`}
                     />
                     <Button asChild>
-                        <Link href={{ pathname: "/anime/new", query: { anime: anime.slug } }}>Edit</Link>
+                        <Link href={`/anime/${anime.slug}/edit`}>Edit</Link>
                     </Button>
+                    <AnimeModNotes slug={anime.slug} />
                     <DescriptionList>
                         {anime.title.english && (
                             <DescriptionList.Item title="English Title">

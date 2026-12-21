@@ -50,6 +50,7 @@ const USE_AUTH_ME_QUERY = graphql(`
         }
         permissions {
             isModerator
+            canDeleteContent
             canCreateSubmission {
                 allow
                 reason

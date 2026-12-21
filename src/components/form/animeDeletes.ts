@@ -3,6 +3,11 @@ import type { ApolloClient, TypedDocumentNode } from "@apollo/client";
 import { graphql } from "@/graphql/generated";
 
 const animeEditorDeletes = {
+    themeStaff: graphql(`
+        mutation DeleteThemeStaff($id: Int!) {
+            deleteThemeStaff(id: $id)
+        }
+    `),
     entry: graphql(`
         mutation DeleteEntry($id: Int!) {
             deleteEntry(id: $id)

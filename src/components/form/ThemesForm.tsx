@@ -2,12 +2,14 @@ import { type ReactNode, useId, useRef, useState } from "react";
 import styled from "styled-components";
 
 import { useApolloClient } from "@apollo/client/react";
+import { faFilm } from "@fortawesome/free-solid-svg-icons";
 
 import { Column, Row } from "@/components/box/Flex";
 import { Button } from "@/components/button/Button";
 import { ArtistSummaryCard } from "@/components/card/ArtistSummaryCard";
 import { getSongSummaryTitle, SongSummaryCard } from "@/components/card/SongSummaryCard";
 import { SummaryCard } from "@/components/card/SummaryCard";
+import { EntryMediaDialog } from "@/components/dialog/EntryMediaDialog";
 import type { ContentDeletion } from "@/components/form/animeDeletes";
 import {
     resourceFormResource,
@@ -16,12 +18,14 @@ import {
     toSongChoice,
 } from "@/components/form/animeEditorData";
 import { savePublishedArtist, savePublishedChoice, type UpsertProgress } from "@/components/form/animeUpserts";
-import { type ArtistChoice,ArtistForm } from "@/components/form/ArtistForm";
+import { type ArtistChoice, ArtistForm } from "@/components/form/ArtistForm";
 import { EntryForm } from "@/components/form/EntryForm";
-import { type GroupChoice,GroupForm } from "@/components/form/GroupForm";
-import { type SongChoice,SongForm } from "@/components/form/SongForm";
+import { type GroupChoice, GroupForm } from "@/components/form/GroupForm";
+import { type SongChoice, SongForm } from "@/components/form/SongForm";
 import { SongStaffForm, type StaffFields } from "@/components/form/SongStaffForm";
-import { type ThemeFields,ThemeForm } from "@/components/form/ThemeForm";
+import { type ThemeFields, ThemeForm } from "@/components/form/ThemeForm";
+import { type ThemeStaffFields, ThemeStaffForm } from "@/components/form/ThemeStaffForm";
+import { Icon } from "@/components/icon/Icon";
 import { EntityModal } from "@/components/modal/EntityModal";
 import { EntityPicker } from "@/components/picker/EntityPicker";
 import { createRepeaterId } from "@/components/repeater/EntityRepeater";
@@ -50,6 +54,23 @@ const artistResourcesQuery = graphql(`
             resourcesV2 {
                 ...ResourceFormResource
             }
+            imagesV2 {
+                id
+                link
+                facet
+            }
+            members {
+                edges {
+                    id
+                    alias
+                    as
+                    notes
+                    relevance
+                    node {
+                        ...ArtistEditorArtist
+                    }
+                }
+            }
         }
     }
 `);
@@ -64,6 +85,9 @@ const searchEditorSongs = graphql(`
                     title {
                         romaji
                         native
+                    }
+                    resourcesV2 {
+                        ...ResourceFormResource
                     }
                     staff {
                         id
@@ -128,6 +152,7 @@ const themeTabs = [
     { key: "general", label: "General" },
     { key: "song", label: "Song" },
     { key: "entries", label: "Entries" },
+    { key: "staff", label: "Staff" },
 ] as const;
 
 type ThemeTab = (typeof themeTabs)[number]["key"];
@@ -182,12 +207,7 @@ function ThemeTabs({ panels }: { panels: Record<ThemeTab, ReactNode> }) {
                 </Switcher>
             </TabBar>
             {themeTabs.map(({ key }) => (
-                <div
-                    key={key}
-                    role="tabpanel"
-                    id={`${id}-${key}-panel`}
-                    hidden={activeTab !== key}
-                >
+                <div key={key} role="tabpanel" id={`${id}-${key}-panel`} hidden={activeTab !== key}>
                     {activeTab === key && panels[key]}
                 </div>
             ))}
@@ -215,6 +235,7 @@ export function ThemesForm({
     const client = useApolloClient();
     const artistProgress = useRef<UpsertProgress>(new Map());
     const [songToDelete, setSongToDelete] = useState<SongChoice | null>(null);
+    const [mediaEntry, setMediaEntry] = useState<{ id: number; title: string } | null>(null);
 
     async function searchGroups(term: string) {
         const { data } = await client.query({
@@ -288,6 +309,21 @@ export function ThemesForm({
         return {
             ...artist,
             resources: getFragmentData(resourceFormResource, data.artist.resourcesV2).map(toResourceFields),
+            currentImages: data.artist.imagesV2.filter((image) => image.facet === "LARGE_COVER"),
+            members: [...data.artist.members.edges]
+                .sort((a, b) => a.relevance - b.relevance)
+                .map((edge) => {
+                    const member = toArtistChoice(edge.node);
+                    const original = {
+                        memberId: member.id,
+                        alias: edge.alias ?? null,
+                        as: edge.as ?? null,
+                        notes: edge.notes ?? null,
+                        relevance: edge.relevance,
+                    };
+
+                    return { ...original, key: String(edge.id), id: edge.id, member, original };
+                }),
         };
     }
 
@@ -399,7 +435,7 @@ export function ThemesForm({
                           original.id === undefined
                               ? undefined
                               : (original.original ?? { name: original.name, slug: original.slug }),
-                };
+                  };
 
         const key = original.id ?? original.localId;
 
@@ -407,21 +443,18 @@ export function ThemesForm({
             artist && (artist.id ?? artist.localId) === key ? updated : artist;
 
         onChange(
-            value.map((theme) =>
-                theme.song
-                    ? {
-                          ...theme,
-                          song: {
-                              ...theme.song,
-                              staff: theme.song.staff.map((staff) => ({
-                                  ...staff,
-                                  artist: replace(staff.artist),
-                                  member: replace(staff.member),
-                              })),
-                          },
-                      }
-                    : theme,
-            ),
+            value.map((theme) => ({
+                ...theme,
+                staff: theme.staff?.map((staff) => ({ ...staff, artist: replace(staff.artist) })),
+                song: theme.song && {
+                    ...theme.song,
+                    staff: theme.song.staff.map((staff) => ({
+                        ...staff,
+                        artist: replace(staff.artist),
+                        member: replace(staff.member),
+                    })),
+                },
+            })),
         );
     }
 
@@ -440,7 +473,8 @@ export function ThemesForm({
         artist: ArtistChoice | null,
         select: (artist: ArtistChoice | null) => void,
         required = false,
-    ) {
+        withMembers = true,
+    ): ReactNode {
         return (
             <EntityPicker<ArtistChoice>
                 label={label}
@@ -475,7 +509,18 @@ export function ThemesForm({
                 onEdit={canManagePublishedEntities || artist?.id === undefined ? editArtist : undefined}
                 loadEditDraft={loadArtistResources}
                 editSubmitLabel={canManagePublishedEntities && artist?.id !== undefined ? "Save" : "Update draft"}
-                renderFields={(item, update) => <ArtistForm value={item} setValue={update} />}
+                renderFields={(item, update) => (
+                    <ArtistForm
+                        value={item}
+                        setValue={update}
+                        canRemovePublishedMembers={canManagePublishedEntities}
+                        renderMemberPicker={
+                            withMembers
+                                ? (member, selectMember) => artistPicker("Member", member, selectMember, true, false)
+                                : undefined
+                        }
+                    />
+                )}
             />
         );
     }
@@ -569,6 +614,7 @@ export function ThemesForm({
                                         initialValue={() => ({
                                             localId: createRepeaterId(),
                                             title: { romaji: "", native: "" },
+                                            resources: [],
                                             staff: [],
                                         })}
                                         isValid={(song) =>
@@ -587,10 +633,22 @@ export function ThemesForm({
                                                 : "Update draft"
                                         }
                                         renderFields={(song, setSong) => (
-                                            <>
-                                                <SongSummaryCard song={song} />
-                                                <SongForm title={song.title} onChange={(title) => setSong({ ...song, title })} />
-                                            </>
+                                            <SongForm
+                                                title={song.title}
+                                                onChange={(title) => setSong({ ...song, title })}
+                                                resources={song.resources ?? []}
+                                                onResourcesChange={(resources, removed) =>
+                                                    setSong({
+                                                        ...song,
+                                                        resources,
+                                                        removedResourceIds: [
+                                                            ...(song.removedResourceIds ?? []),
+                                                            ...removed,
+                                                        ],
+                                                    })
+                                                }
+                                                canRemovePublishedResources={canManagePublishedEntities}
+                                            />
                                         )}
                                     />
                                     {item.song && (
@@ -621,7 +679,15 @@ export function ThemesForm({
                                                     memberAs: null,
                                                     role: "",
                                                 })}
-                                                duplicateItem={({ artist, member, alias, as, memberAlias, memberAs, role }) => ({
+                                                duplicateItem={({
+                                                    artist,
+                                                    member,
+                                                    alias,
+                                                    as,
+                                                    memberAlias,
+                                                    memberAs,
+                                                    role,
+                                                }) => ({
                                                     key: createRepeaterId(),
                                                     artist,
                                                     member,
@@ -654,7 +720,9 @@ export function ThemesForm({
                                                             {artistPicker("Member", staff.member, (member) =>
                                                                 setStaff({
                                                                     member,
-                                                                    ...(member === null ? { memberAlias: null, memberAs: null } : {}),
+                                                                    ...(member === null
+                                                                        ? { memberAlias: null, memberAs: null }
+                                                                        : {}),
                                                                     dirty: true,
                                                                 }),
                                                             )}
@@ -662,7 +730,9 @@ export function ThemesForm({
                                                         <SongStaffForm
                                                             value={staff}
                                                             withMemberFields={!!staff.member}
-                                                            setValue={(changes) => setStaff({ ...changes, dirty: true })}
+                                                            setValue={(changes) =>
+                                                                setStaff({ ...changes, dirty: true })
+                                                            }
                                                         />
                                                     </ItemFields>
                                                 )}
@@ -670,6 +740,42 @@ export function ThemesForm({
                                         </Section>
                                     )}
                                 </ThemeBody>
+                            ),
+                            staff: (
+                                <Repeater<ThemeStaffFields>
+                                    header={<Text>Staff</Text>}
+                                    transparentItems
+                                    itemTitle={(staff, index) => staff.artist?.name.main || `Credit ${index + 1}`}
+                                    value={item.staff ?? []}
+                                    onChange={(staff) => update({ staff })}
+                                    getKey={(staff) => staff.key}
+                                    createItem={() => ({
+                                        key: createRepeaterId(),
+                                        artist: null,
+                                        role: "",
+                                        alias: null,
+                                    })}
+                                    addLabel="Add Staff"
+                                    removeLabel="Delete Staff"
+                                    reorderable
+                                    canRemove={(staff) => canManagePublishedEntities || staff.id === undefined}
+                                    onRemove={(staff) => onDelete("themeStaff", staff.id, `theme-staff:${staff.key}`)}
+                                    alignItems="flex-start"
+                                    renderItem={(staff, setStaff) => (
+                                        <ItemFields>
+                                            {artistPicker(
+                                                "Artist",
+                                                staff.artist,
+                                                (artist) => setStaff({ artist, dirty: true }),
+                                                true,
+                                            )}
+                                            <ThemeStaffForm
+                                                value={staff}
+                                                setValue={(changes) => setStaff({ ...changes, dirty: true })}
+                                            />
+                                        </ItemFields>
+                                    )}
+                                />
                             ),
                             entries: (
                                 <Repeater
@@ -688,19 +794,57 @@ export function ThemesForm({
                                         notes: "",
                                         spoiler: false,
                                         nsfw: false,
+                                        resources: [],
                                     })}
                                     addLabel="Add Entry"
                                     removeLabel="Delete Entry"
                                     canRemove={(entry) => canManagePublishedEntities || entry.id === undefined}
                                     onRemove={(entry) => onDelete("entry", entry.id, `entry:${entry.key}`)}
                                     alignItems="flex-start"
-                                    renderItem={(entry, setEntry) => <EntryForm value={entry} setValue={setEntry} />}
+                                    itemActions={(entry) => {
+                                        const entryId = entry.id;
+
+                                        if (!canManagePublishedEntities || entryId === undefined) {
+                                            return null;
+                                        }
+
+                                        return (
+                                            <Button
+                                                type="button"
+                                                variant="silent"
+                                                isCircle
+                                                title="Videos"
+                                                onClick={() =>
+                                                    setMediaEntry({
+                                                        id: entryId,
+                                                        title: `${item.slug} v${entry.version ?? 1} videos`,
+                                                    })
+                                                }
+                                            >
+                                                <Icon icon={faFilm} />
+                                            </Button>
+                                        );
+                                    }}
+                                    renderItem={(entry, setEntry) => (
+                                        <EntryForm
+                                            value={entry}
+                                            setValue={setEntry}
+                                            canRemovePublishedResources={canManagePublishedEntities}
+                                        />
+                                    )}
                                 />
                             ),
                         }}
                     />
                 )}
             />
+            {mediaEntry && (
+                <EntryMediaDialog
+                    entryId={mediaEntry.id}
+                    title={mediaEntry.title}
+                    onClose={() => setMediaEntry(null)}
+                />
+            )}
             {songToDelete && (
                 <EntityModal title="Delete Song" width={440} onClose={() => setSongToDelete(null)}>
                     <Column style={{ "--gap": "20px" }}>

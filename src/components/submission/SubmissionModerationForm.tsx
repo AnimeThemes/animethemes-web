@@ -5,6 +5,7 @@ import { useApolloClient, useMutation, useQuery } from "@apollo/client/react";
 import { Column, Row } from "@/components/box/Flex";
 import { Button } from "@/components/button/Button";
 import { AnimeSummaryCard } from "@/components/card/AnimeSummaryCard";
+import { ArtistSummaryCard } from "@/components/card/ArtistSummaryCard";
 import { TextArea } from "@/components/form/TextArea";
 import { Listbox, ListboxOption } from "@/components/listbox/Listbox";
 import { EntitySearchModal } from "@/components/modal/EntitySearchModal";
@@ -30,6 +31,14 @@ const reviewModeratorsQuery = graphql(`
 const saveSubmissionReviewMutation = graphql(`
     mutation SaveSubmissionReview($id: Int, $input: SaveAnimeInput!) {
         saveAnime(id: $id, input: $input) {
+            id
+        }
+    }
+`);
+
+const saveArtistSubmissionReviewMutation = graphql(`
+    mutation SaveArtistSubmissionReview($input: SaveArtistInput!) {
+        saveArtist(input: $input) {
             id
         }
     }
@@ -83,6 +92,8 @@ export function SubmissionModerationForm({ submission, savedAnime, onSaved }: Su
     const { me } = useAuth();
     const client = useApolloClient();
     const [saveReview] = useMutation(saveSubmissionReviewMutation);
+    const [saveArtistReview] = useMutation(saveArtistSubmissionReviewMutation);
+    const isArtist = submission.type === "ARTIST";
     const moderatorsResult = useQuery(reviewModeratorsQuery, { fetchPolicy: "no-cache" });
     const moderators = moderatorsResult.data?.users.nodes ?? [];
 
@@ -146,17 +157,18 @@ export function SubmissionModerationForm({ submission, savedAnime, onSaved }: Su
         setError(undefined);
         try {
             // Only send what changed, so concurrent edits by other moderators aren't overwritten.
-            await saveReview({
-                variables: {
-                    id: animeChanged ? anime?.id : undefined,
-                    input: {
-                        submissionId: submission.id,
-                        ...(moderatorChanged ? { moderatorId } : {}),
-                        ...(notesChanged ? { moderatorNotes: notes.trim() || null } : {}),
-                        ...(statusChanged ? { status } : {}),
-                    },
-                },
-            });
+            const review = {
+                submissionId: submission.id,
+                ...(moderatorChanged ? { moderatorId } : {}),
+                ...(notesChanged ? { moderatorNotes: notes.trim() || null } : {}),
+                ...(statusChanged ? { status } : {}),
+            };
+
+            if (isArtist) {
+                await saveArtistReview({ variables: { input: review } });
+            } else {
+                await saveReview({ variables: { id: animeChanged ? anime?.id : undefined, input: review } });
+            }
 
             const saved = await onSaved();
             if (saved) {
@@ -177,25 +189,42 @@ export function SubmissionModerationForm({ submission, savedAnime, onSaved }: Su
         <Column as="form" onSubmit={(event) => void handleSubmit(event)} style={{ "--gap": "20px" }}>
             <Text variant="h2">Moderation</Text>
 
-            <Column style={{ "--gap": "8px" }}>
-                <Row style={{ "--align-items": "center", "--justify-content": "space-between", "--gap": "8px" }}>
-                    <Text>Linked anime</Text>
-                    <Text as="button" type="button" link disabled={busy} onClick={() => setSearchingAnime(true)}>
-                        {anime ? "Change anime" : "Attach anime"}
-                    </Text>
-                </Row>
-                {anime ? <AnimeSummaryCard anime={anime} /> : <Text color="text-muted">Unlinked</Text>}
-                {canUseSavedAnime && (
-                    <Button type="button" disabled={busy} onClick={selectSavedAnime}>
-                        Use saved anime
-                    </Button>
-                )}
-                {animeChanged && (
-                    <Text as="button" type="button" link disabled={busy} onClick={() => setSelectedAnime(undefined)}>
-                        Reset anime
-                    </Text>
-                )}
-            </Column>
+            {isArtist ? (
+                <Column style={{ "--gap": "8px" }}>
+                    <Text>Linked artist</Text>
+                    {submission.artist ? (
+                        <ArtistSummaryCard artist={submission.artist} />
+                    ) : (
+                        <Text color="text-muted">Unlinked</Text>
+                    )}
+                </Column>
+            ) : (
+                <Column style={{ "--gap": "8px" }}>
+                    <Row style={{ "--align-items": "center", "--justify-content": "space-between", "--gap": "8px" }}>
+                        <Text>Linked anime</Text>
+                        <Text as="button" type="button" link disabled={busy} onClick={() => setSearchingAnime(true)}>
+                            {anime ? "Change anime" : "Attach anime"}
+                        </Text>
+                    </Row>
+                    {anime ? <AnimeSummaryCard anime={anime} /> : <Text color="text-muted">Unlinked</Text>}
+                    {canUseSavedAnime && (
+                        <Button type="button" disabled={busy} onClick={selectSavedAnime}>
+                            Use saved anime
+                        </Button>
+                    )}
+                    {animeChanged && (
+                        <Text
+                            as="button"
+                            type="button"
+                            link
+                            disabled={busy}
+                            onClick={() => setSelectedAnime(undefined)}
+                        >
+                            Reset anime
+                        </Text>
+                    )}
+                </Column>
+            )}
 
             <Column style={{ "--gap": "8px" }}>
                 <Row style={{ "--align-items": "center", "--justify-content": "space-between", "--gap": "8px" }}>

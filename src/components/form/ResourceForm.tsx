@@ -5,6 +5,7 @@ import { NumberInput } from "@/components/form/NumberInput";
 import { Listbox, ListboxOption } from "@/components/listbox/Listbox";
 import { Text } from "@/components/text/Text";
 import type { ResourceSite } from "@/graphql/generated/graphql";
+import { detectResourceLink } from "@/utils/resourceLink";
 
 const FormGrid = styled.div<{ $columns?: number }>`
     display: grid;
@@ -39,6 +40,17 @@ interface ResourceFormProps<T extends ResourceFormFields> {
 }
 
 export function ResourceForm<T extends ResourceFormFields>({ value, setValue, compact = false }: ResourceFormProps<T>) {
+    function changeLink(link: string) {
+        const detected = detectResourceLink(link);
+
+        setValue({
+            ...value,
+            link,
+            ...(detected && { site: detected.site, external_id: detected.externalId }),
+            dirty: true,
+        });
+    }
+
     return (
         <FormGrid $columns={compact ? 2 : 4}>
             <FormField $span={1}>
@@ -50,7 +62,9 @@ export function ResourceForm<T extends ResourceFormFields>({ value, setValue, co
                     nullable
                     resettable
                 >
-                    <ListboxOption value={null} hidden>Select</ListboxOption>
+                    <ListboxOption value={null} hidden>
+                        Select
+                    </ListboxOption>
                     <ListboxOption value="ANILIST">AniList</ListboxOption>
                     <ListboxOption value="MAL">MyAnimeList</ListboxOption>
                     <ListboxOption value="OFFICIAL_SITE">Official Site</ListboxOption>
@@ -76,10 +90,7 @@ export function ResourceForm<T extends ResourceFormFields>({ value, setValue, co
             </FormField>
             <FormField $span={1}>
                 <Text>Link</Text>
-                <Input
-                    value={value.link ?? ""}
-                    onChange={(link) => setValue({ ...value, link, dirty: true })}
-                />
+                <Input value={value.link ?? ""} onChange={changeLink} />
             </FormField>
             <FormField $span={1}>
                 <Text>External ID</Text>
@@ -91,10 +102,7 @@ export function ResourceForm<T extends ResourceFormFields>({ value, setValue, co
             </FormField>
             <FormField $span={1}>
                 <Text>As</Text>
-                <Input
-                    value={value.as ?? ""}
-                    onChange={(alias) => setValue({ ...value, as: alias, dirty: true })}
-                />
+                <Input value={value.as ?? ""} onChange={(alias) => setValue({ ...value, as: alias, dirty: true })} />
             </FormField>
         </FormGrid>
     );

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import styled from "styled-components";
 
 import { faArrowLeft, faArrowRight } from "@fortawesome/free-solid-svg-icons";
@@ -56,25 +56,35 @@ const StagePanel = styled(Column)`
     }
 `;
 
+export interface ExtraReviewStage {
+    key: string;
+    label: string;
+    count: number;
+    content: ReactNode;
+}
+
 interface ReviewContentEditorProps extends ReviewSaveProps {
     node: ReviewNode;
     progress?: ReviewProgress;
+    extraStages?: Array<ExtraReviewStage>;
 }
 
-/** Splits the review tree into stages (anime, songs, themes, …) and shows one stage at a time. */
-export function ReviewContentEditor({ node, progress, ...props }: ReviewContentEditorProps) {
+export function ReviewContentEditor({ node, progress, extraStages = [], ...props }: ReviewContentEditorProps) {
     const [activeKey, setActiveKey] = useState("anime");
-    // Stages stay mounted once visited, so unsaved edits survive switching between them.
     const [visitedKeys, setVisitedKeys] = useState(() => new Set(["anime"]));
     const navigation = useRef<HTMLDivElement>(null);
 
     const stages = getReviewStages(node);
+    const navigationStages = [
+        ...stages.map(({ key, label, count }) => ({ key, label, count })),
+        ...extraStages.map(({ key, label, count }) => ({ key, label, count })),
+    ];
     const activeIndex = Math.max(
         0,
-        stages.findIndex((stage) => stage.key === activeKey),
+        navigationStages.findIndex((stage) => stage.key === activeKey),
     );
-    const previousStage = stages[activeIndex - 1];
-    const nextStage = stages[activeIndex + 1];
+    const previousStage = navigationStages[activeIndex - 1];
+    const nextStage = navigationStages[activeIndex + 1];
     const animeUnsaved = !props.readOnly && node.publishedId === undefined;
 
     function selectStage(key: string) {
@@ -90,7 +100,7 @@ export function ReviewContentEditor({ node, progress, ...props }: ReviewContentE
     return (
         <Column style={{ "--gap": "20px" }}>
             <StageNavigation ref={navigation} role="group" aria-label="Review sections">
-                {stages.map((stage, index) => (
+                {navigationStages.map((stage, index) => (
                     <StageButton
                         key={stage.key}
                         type="button"
@@ -132,6 +142,14 @@ export function ReviewContentEditor({ node, progress, ...props }: ReviewContentE
                         </StagePanel>
                     ),
             )}
+            {extraStages.map(
+                (stage, index) =>
+                    (visitedKeys.has(stage.key) || stages.length + index === activeIndex) && (
+                        <StagePanel key={stage.key} hidden={stages.length + index !== activeIndex}>
+                            {stage.content}
+                        </StagePanel>
+                    ),
+            )}
             <Row $wrap style={{ "--justify-content": "space-between", "--gap": "8px" }}>
                 {previousStage ? (
                     <Button type="button" variant="silent" onClick={() => navigateTo(previousStage.key)}>
@@ -155,14 +173,14 @@ interface StageProps extends ReviewSaveProps {
     progress?: ReviewProgress;
 }
 
-/** The parent shown under a record's title, unless the block already makes it obvious. */
 function getParentLabel({ node, parent }: ReviewRecord, block?: ReviewBlock) {
     if (parent?.kind === "anime") return undefined;
-    if (node.kind === "entry" && (block?.title || parent?.kind === "theme")) return undefined;
+    if ((node.kind === "entry" || node.kind === "themeStaff") && (block?.title || parent?.kind === "theme")) {
+        return undefined;
+    }
     return parent?.title;
 }
 
-/** Default stage layout: one heading per group, each block of records in its own card. */
 function GroupedStage({ stage, progress, ...props }: StageProps) {
     return (
         <>
@@ -199,7 +217,6 @@ function GroupedStage({ stage, progress, ...props }: StageProps) {
     );
 }
 
-/** Series and studios are shown as link cards instead of side-by-side forms. */
 function AssociationStage({ stage, kind, progress, ...props }: StageProps & { kind: "series" | "studio" }) {
     const { items, unattachedResources } = getAssociationItems(stage, kind);
 

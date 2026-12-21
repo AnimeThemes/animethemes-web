@@ -75,7 +75,7 @@ export function ReviewRecordFields({
     );
 
     // Song staff: the song comes first, then artist/member side by side, then the credit fields.
-    if (node.kind === "songStaff") {
+    if (node.kind === "songStaff" || node.kind === "artistMember" || node.kind === "themeStaff") {
         const song = relations.find((field) => field.path === "songId");
         const others = relations.filter((field) => field.path !== "songId");
         return (

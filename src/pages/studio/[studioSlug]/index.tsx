@@ -12,6 +12,7 @@ import { SidebarContainer } from "@/components/container/SidebarContainer";
 import { DescriptionList } from "@/components/description-list/DescriptionList";
 import { ExternalLink } from "@/components/external-link/ExternalLink";
 import { StudioCoverImage } from "@/components/image/StudioCoverImage";
+import { ModeratorEditButton } from "@/components/moderation/ModeratorEditButton";
 import { SearchFilterGroup } from "@/components/search-filter/SearchFilterGroup";
 import { SearchFilterSortBy } from "@/components/search-filter/SearchFilterSortBy";
 import { SEO } from "@/components/seo/SEO";
@@ -146,6 +147,7 @@ export default function StudioDetailPage({ studio: studioFragment }: StudioDetai
                     <StyledDesktopOnly>
                         <StudioCoverImage studio={studio} alt={`Logo of ${studio.name}`} />
                     </StyledDesktopOnly>
+                    <ModeratorEditButton href={`/studio/${studio.slug}/edit`} />
                     <DescriptionList>
                         {!!studio.resourcesV2.length && (
                             <DescriptionList.Item title="Links">

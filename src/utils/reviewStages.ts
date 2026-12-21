@@ -49,6 +49,7 @@ const stageDefinitions: Array<StageDefinition> = [
             { label: "Songs", kinds: ["song"] },
             { label: "Artists", kinds: ["artist", "member"] },
             { label: "Song staff", kinds: ["songStaff"] },
+            { label: "Artist members", kinds: ["artistMember"] },
             { label: "Song resources", kinds: ["resource"], owners: ["song"] },
             { label: "Artist resources & synonyms", kinds: ["resource", "synonym"], owners: ["artist"] },
         ],
@@ -60,6 +61,7 @@ const stageDefinitions: Array<StageDefinition> = [
             { label: "Groups", kinds: ["group"] },
             { label: "Themes", kinds: ["theme"] },
             { label: "Entries", kinds: ["entry"] },
+            { label: "Theme staff", kinds: ["themeStaff"] },
             { label: "Entry resources", kinds: ["resource"], owners: ["entry"] },
         ],
     },
@@ -82,6 +84,22 @@ const stageDefinitions: Array<StageDefinition> = [
     },
 ];
 
+const artistStageDefinitions: Array<StageDefinition> = [
+    {
+        key: "artist",
+        label: "Artist",
+        groups: [{ label: "Artist details", kinds: ["artist"] }],
+    },
+    {
+        key: "members",
+        label: "Members",
+        groups: [
+            { label: "Members", kinds: ["artistMember"] },
+            { label: "New artists", kinds: ["member"] },
+        ],
+    },
+];
+
 function collectRecords(node: ReviewNode, parent?: ReviewNode): Array<ReviewRecord> {
     const self = node.kind ? [{ node, parent }] : [];
     return [...self, ...node.children.flatMap((child) => collectRecords(child, node))];
@@ -89,7 +107,7 @@ function collectRecords(node: ReviewNode, parent?: ReviewNode): Array<ReviewReco
 
 /** Attached records are rendered inside their parent's block instead of on their own. */
 function isAttachedRecord({ node, parent }: ReviewRecord) {
-    const isEntryOfTheme = node.kind === "entry" && parent?.kind === "theme";
+    const isEntryOfTheme = (node.kind === "entry" || node.kind === "themeStaff") && parent?.kind === "theme";
     const isMetadataOfRecord = !!node.metadataOwner && !!parent?.kind && parent.kind !== "anime";
     return isEntryOfTheme || isMetadataOfRecord;
 }
@@ -110,7 +128,10 @@ function groupIntoBlocks(items: Array<ReviewRecord>, records: Array<ReviewRecord
 
     for (const record of items) {
         // Entries of a theme that isn't part of the submission are grouped under that theme's title.
-        const context = record.node.kind === "entry" && !record.parent?.kind ? record.parent : undefined;
+        const context =
+            (record.node.kind === "entry" || record.node.kind === "themeStaff") && !record.parent?.kind
+                ? record.parent
+                : undefined;
         const key = context?.key ?? record.node.key;
         const block = blocks.get(key) ?? { key, title: context?.title, records: [] };
         block.records.push(...withAttachedRecords(record, records));
@@ -123,7 +144,7 @@ function groupIntoBlocks(items: Array<ReviewRecord>, records: Array<ReviewRecord
 export function getReviewStages(root: ReviewNode) {
     const records = collectRecords(root);
 
-    return stageDefinitions
+    return (root.kind === "artist" ? artistStageDefinitions : stageDefinitions)
         .map((stage) => {
             const groups = stage.groups
                 .map((group) => ({

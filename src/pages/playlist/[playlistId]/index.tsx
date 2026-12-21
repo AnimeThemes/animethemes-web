@@ -4,6 +4,7 @@ import type { GetServerSideProps } from "next";
 import { useRouter } from "next/router";
 
 import { CombinedGraphQLErrors } from "@apollo/client";
+import { NetworkStatus } from "@apollo/client";
 import { useMutation, useQuery } from "@apollo/client/react";
 import {
     faArrowTurnDown,
@@ -43,6 +44,7 @@ import { SearchFilterGroup } from "@/components/search-filter/SearchFilterGroup"
 import { SearchFilterSortBy } from "@/components/search-filter/SearchFilterSortBy";
 import { SEO } from "@/components/seo/SEO";
 import { Text } from "@/components/text/Text";
+import { InfiniteListFooter } from "@/components/user/InfiniteListFooter";
 import { Busy } from "@/components/utils/Busy";
 import { Collapse } from "@/components/utils/Collapse";
 import { HeightTransition } from "@/components/utils/HeightTransition";
@@ -54,6 +56,7 @@ import PlayerContext, {
 } from "@/context/playerContext";
 import createApolloClient from "@/graphql/createApolloClient";
 import { type FragmentType, getFragmentData, graphql } from "@/graphql/generated";
+import useInfiniteScroll from "@/hooks/useInfiniteScroll";
 import useToggle from "@/hooks/useToggle";
 import theme from "@/theme";
 import {
@@ -118,7 +121,6 @@ const StyledRank = styled.span`
     transform: translate(-50%, -33%) rotate(-10deg);
 `;
 
-const RANK_ASC = "rank-asc";
 const RANK_DESC = "rank-desc";
 
 const comparators = {
@@ -129,8 +131,7 @@ const comparators = {
     [ANIME_Z_A]: sortTransformed(getComparator(ANIME_Z_A), (track) => track.entry.theme?.anime),
     [ANIME_OLD_NEW]: sortTransformed(getComparator(ANIME_OLD_NEW), (track) => track.entry.theme?.anime),
     [ANIME_NEW_OLD]: sortTransformed(getComparator(ANIME_NEW_OLD), (track) => track.entry.theme?.anime),
-    [RANK_ASC]: (a, b) => a.rank - b.rank,
-    [RANK_DESC]: (a, b) => a.rank - b.rank,
+    [RANK_DESC]: (a, b) => b.rank - a.rank,
 } satisfies Record<string, Comparator<ResultOf<typeof PLAYLIST_DETAIL_PAGE_TRACK> & { rank: number }>>;
 
 export const PLAYLIST_DETAIL_PAGE_PLAYLIST = graphql(`
@@ -199,13 +200,22 @@ export const PLAYLIST_DETAIL_PAGE_PERMISSIONS = graphql(`
     }
 `);
 
+const TRACK_PAGE_SIZE = 50;
+
 const PLAYLIST_DETAIL_PAGE_QUERY = graphql(`
-    query PlaylistDetailPagePlaylist($playlistId: String!) {
+    query PlaylistDetailPagePlaylist($playlistId: String!, $pagination: PaginationInput) {
         playlist(id: $playlistId) {
+            id
             ...PlaylistDetailPagePlaylist
-            tracks(sort: POSITION) {
-                ...PlaylistDetailPageTrack
-                id
+            tracks(pagination: $pagination, sort: [POSITION]) {
+                nodes {
+                    id
+                    ...PlaylistDetailPageTrack
+                }
+                pageInfo {
+                    endCursor
+                    hasNextPage
+                }
             }
             permissions {
                 ...PlaylistDetailPagePermissions
@@ -214,9 +224,15 @@ const PLAYLIST_DETAIL_PAGE_QUERY = graphql(`
     }
 `);
 
+interface TrackPageInfo {
+    endCursor?: string | null;
+    hasNextPage: boolean;
+}
+
 interface PlaylistDetailPageProps extends SharedPageProps {
     playlist: FragmentType<typeof PLAYLIST_DETAIL_PAGE_PLAYLIST>;
     tracks: Array<FragmentType<typeof PLAYLIST_DETAIL_PAGE_TRACK>>;
+    tracksPageInfo: TrackPageInfo;
     permissions: FragmentType<typeof PLAYLIST_DETAIL_PAGE_PERMISSIONS>;
 }
 
@@ -227,6 +243,7 @@ interface PlaylistDetailPageParams extends ParsedUrlQuery {
 export default function PlaylistDetailPage({
     playlist: playlistFragment,
     tracks: tracksFragment,
+    tracksPageInfo: initialTracksPageInfo,
     permissions: permissionsFragment,
 }: PlaylistDetailPageProps) {
     const initialPlaylist = getFragmentData(PLAYLIST_DETAIL_PAGE_PLAYLIST, playlistFragment);
@@ -234,13 +251,22 @@ export default function PlaylistDetailPage({
     const { setWatchList, setWatchListFactory, setCurrentWatchListItem } = useContext(PlayerContext);
     const router = useRouter();
 
-    const { data: playlistData } = useQuery(PLAYLIST_DETAIL_PAGE_QUERY, {
-        variables: { playlistId: initialPlaylist.id },
+    const {
+        data: playlistData,
+        fetchMore,
+        networkStatus,
+    } = useQuery(PLAYLIST_DETAIL_PAGE_QUERY, {
+        variables: { playlistId: initialPlaylist.id, pagination: { first: TRACK_PAGE_SIZE } },
+        notifyOnNetworkStatusChange: true,
     });
 
     const playlist = getFragmentData(PLAYLIST_DETAIL_PAGE_PLAYLIST, playlistData?.playlist ?? playlistFragment);
-    const tracks = getFragmentData(PLAYLIST_DETAIL_PAGE_TRACK, playlistData?.playlist?.tracks ?? tracksFragment);
-    const permissions = getFragmentData(PLAYLIST_DETAIL_PAGE_PERMISSIONS, playlistData?.playlist?.permissions ?? permissionsFragment);
+    const tracks = getFragmentData(PLAYLIST_DETAIL_PAGE_TRACK, playlistData?.playlist?.tracks.nodes ?? tracksFragment);
+    const tracksPageInfo = playlistData?.playlist?.tracks.pageInfo ?? initialTracksPageInfo;
+    const permissions = getFragmentData(
+        PLAYLIST_DETAIL_PAGE_PERMISSIONS,
+        playlistData?.playlist?.permissions ?? permissionsFragment,
+    );
 
     if (!playlist) {
         location.reload();
@@ -263,9 +289,70 @@ export default function PlaylistDetailPage({
     );
     const tracksSorted = useMemo(() => [...tracksRanked].sort(comparators[sortBy]), [sortBy, tracksRanked]);
 
-    const playAll = useCallback(
-        (initiatingVideoIndex: number) => {
-            const watchList = tracksSorted.map((track) =>
+    const loadTrackPage = useCallback(
+        (cursor: string) =>
+            fetchMore({
+                variables: { pagination: { first: TRACK_PAGE_SIZE, after: cursor } },
+                updateQuery: (previous, { fetchMoreResult }) => {
+                    if (!previous.playlist || !fetchMoreResult.playlist) return previous;
+
+                    return {
+                        playlist: {
+                            ...previous.playlist,
+                            tracks: {
+                                ...fetchMoreResult.playlist.tracks,
+                                nodes: [...previous.playlist.tracks.nodes, ...fetchMoreResult.playlist.tracks.nodes],
+                            },
+                        },
+                    };
+                },
+            }),
+        [fetchMore],
+    );
+
+    const loadRemainingTracks = useCallback(async () => {
+        const loaded: Array<ResultOf<typeof PLAYLIST_DETAIL_PAGE_TRACK>> = [];
+        let cursor = tracksPageInfo.endCursor;
+        let hasNextPage = tracksPageInfo.hasNextPage;
+
+        while (hasNextPage && cursor) {
+            const { data } = await loadTrackPage(cursor);
+            const page = data?.playlist?.tracks;
+
+            loaded.push(...getFragmentData(PLAYLIST_DETAIL_PAGE_TRACK, page?.nodes ?? []));
+            cursor = page?.pageInfo.endCursor;
+            hasNextPage = page?.pageInfo.hasNextPage ?? false;
+        }
+
+        return loaded;
+    }, [loadTrackPage, tracksPageInfo]);
+
+    const loadAllTracksSorted = useCallback(async () => {
+        const remaining = await loadRemainingTracks();
+        const known = new Set(tracksSortedByUser.map((track) => track.id));
+        const all = [...tracksSortedByUser, ...remaining.filter((track) => !known.has(track.id))];
+
+        return all.map((track, index) => ({ ...track, rank: index + 1 })).sort(comparators[sortBy]);
+    }, [loadRemainingTracks, sortBy, tracksSortedByUser]);
+
+    const { loadMoreRef, paginationError, retry } = useInfiniteScroll({
+        cursor: tracksPageInfo.endCursor,
+        enabled: tracksPageInfo.hasNextPage && sortBy === UNSORTED && networkStatus === NetworkStatus.ready,
+        loadMore: loadTrackPage,
+    });
+
+    function changeSort(value: keyof typeof comparators) {
+        if (value !== UNSORTED && tracksPageInfo.hasNextPage) {
+            void loadRemainingTracks();
+        }
+
+        startTransition(() => setSortBy(value));
+    }
+
+    const playAllAsync = useCallback(
+        async (initiatingVideoIndex: number) => {
+            const allTracks = await loadAllTracksSorted();
+            const watchList = allTracks.map((track) =>
                 createWatchListItem(
                     getFragmentData(WATCH_LIST_ITEM_VIDEO, track.video),
                     getFragmentData(WATCH_LIST_ITEM_ENTRY, track.entry),
@@ -276,15 +363,19 @@ export default function PlaylistDetailPage({
             setWatchListFactory(null);
             setCurrentWatchListItem(watchList[initiatingVideoIndex]);
         },
-        [setCurrentWatchListItem, setWatchList, setWatchListFactory, tracksSorted],
+        [loadAllTracksSorted, setCurrentWatchListItem, setWatchList, setWatchListFactory],
     );
 
-    const shuffleAll = useCallback(() => {
-        if (tracksSorted.length === 0) {
+    const playAll = useCallback((index: number) => void playAllAsync(index), [playAllAsync]);
+
+    const shuffleAllAsync = useCallback(async () => {
+        const allTracks = await loadAllTracksSorted();
+
+        if (allTracks.length === 0) {
             return;
         }
         const watchList = shuffle(
-            tracksSorted.map((track) =>
+            allTracks.map((track) =>
                 createWatchListItem(
                     getFragmentData(WATCH_LIST_ITEM_VIDEO, track.video),
                     getFragmentData(WATCH_LIST_ITEM_ENTRY, track.entry),
@@ -303,7 +394,9 @@ export default function PlaylistDetailPage({
             const videoSlug = createVideoSlug(theme, entry, video);
             void router.push(`/anime/${anime.slug}/${videoSlug}`);
         }
-    }, [router, setCurrentWatchListItem, setWatchList, setWatchListFactory, tracksSorted]);
+    }, [loadAllTracksSorted, router, setCurrentWatchListItem, setWatchList, setWatchListFactory]);
+
+    const shuffleAll = useCallback(() => void shuffleAllAsync(), [shuffleAllAsync]);
 
     const [updatePlaylistTrackMutation] = useMutation(
         graphql(`
@@ -421,10 +514,7 @@ export default function PlaylistDetailPage({
                     </StyledHeader>
                     <Collapse collapse={!showFilter}>
                         <SearchFilterGroup>
-                            <SearchFilterSortBy
-                                value={sortBy}
-                                setValue={(sortBy) => startTransition(() => setSortBy(sortBy))}
-                            >
+                            <SearchFilterSortBy value={sortBy} setValue={changeSort}>
                                 <SearchFilterSortBy.Option value={UNSORTED}>Custom</SearchFilterSortBy.Option>
                                 <SearchFilterSortBy.Option value={RANK_DESC}>Reversed</SearchFilterSortBy.Option>
                                 <SearchFilterSortBy.Option value={SONG_A_Z}>A ➜ Z (Song)</SearchFilterSortBy.Option>
@@ -446,6 +536,13 @@ export default function PlaylistDetailPage({
                         updateTrackOrderRemote={updateTrackOrderRemote}
                         updateTrackOrder={setTracksSortedByUser}
                     />
+                    <InfiniteListFooter
+                        loadMoreRef={loadMoreRef}
+                        hasNextPage={tracksPageInfo.hasNextPage && sortBy === UNSORTED}
+                        isLoadingMore={networkStatus === NetworkStatus.fetchMore}
+                        paginationError={paginationError}
+                        retry={retry}
+                    />
                 </Column>
             </SidebarContainer>
         </>
@@ -461,7 +558,14 @@ interface DescriptionProps {
     setEditable: (newIsEditable: boolean) => void;
 }
 
-function Description({ playlist, permissions, description, setDescription, isEditable, setEditable }: DescriptionProps) {
+function Description({
+    playlist,
+    permissions,
+    description,
+    setDescription,
+    isEditable,
+    setEditable,
+}: DescriptionProps) {
     const [isCollapsed, setCollapsed] = useState(true);
 
     const [isBusy, setBusy] = useState(false);
@@ -647,7 +751,15 @@ interface PlaylistTrackProps {
     onDragEnd?: () => void;
 }
 
-function PlaylistTrack({ playlist, track, permissions, isRanking, isDraggable, onPlay, onDragEnd }: PlaylistTrackProps) {
+function PlaylistTrack({
+    playlist,
+    track,
+    permissions,
+    isRanking,
+    isDraggable,
+    onPlay,
+    onDragEnd,
+}: PlaylistTrackProps) {
     const { watchList, addWatchListItem, addWatchListItemNext } = useContext(PlayerContext);
     const controls = useDragControls();
 
@@ -684,10 +796,7 @@ function PlaylistTrack({ playlist, track, permissions, isRanking, isDraggable, o
                                             addWatchListItem(
                                                 getFragmentData(WATCH_LIST_ITEM_VIDEO, track.video),
                                                 getFragmentData(WATCH_LIST_ITEM_ENTRY, track.entry),
-                                                getFragmentData(
-                                                    WATCH_LIST_ITEM_THEME,
-                                                    track.entry.theme,
-                                                ),
+                                                getFragmentData(WATCH_LIST_ITEM_THEME, track.entry.theme),
                                             )
                                         }
                                     >
@@ -699,10 +808,7 @@ function PlaylistTrack({ playlist, track, permissions, isRanking, isDraggable, o
                                             addWatchListItemNext(
                                                 getFragmentData(WATCH_LIST_ITEM_VIDEO, track.video),
                                                 getFragmentData(WATCH_LIST_ITEM_ENTRY, track.entry),
-                                                getFragmentData(
-                                                    WATCH_LIST_ITEM_THEME,
-                                                    track.entry.theme,
-                                                ),
+                                                getFragmentData(WATCH_LIST_ITEM_THEME, track.entry.theme),
                                             )
                                         }
                                     >
@@ -779,9 +885,15 @@ export const getServerSideProps: GetServerSideProps<PlaylistDetailPageProps, Pla
             query PlaylistDetailPage($playlistId: String!) {
                 playlist(id: $playlistId) {
                     ...PlaylistDetailPagePlaylist
-                    tracks(sort: POSITION) {
-                        ...PlaylistDetailPageTrack
-                        id
+                    tracks(pagination: { first: 50 }, sort: [POSITION]) {
+                        nodes {
+                            ...PlaylistDetailPageTrack
+                            id
+                        }
+                        pageInfo {
+                            endCursor
+                            hasNextPage
+                        }
                     }
                     permissions {
                         ...PlaylistDetailPagePermissions
@@ -802,7 +914,11 @@ export const getServerSideProps: GetServerSideProps<PlaylistDetailPageProps, Pla
         props: {
             ...getSharedPageProps(),
             playlist: data.playlist,
-            tracks: data.playlist.tracks,
+            tracks: data.playlist.tracks.nodes,
+            tracksPageInfo: {
+                endCursor: data.playlist.tracks.pageInfo.endCursor ?? null,
+                hasNextPage: data.playlist.tracks.pageInfo.hasNextPage,
+            },
             permissions: data.playlist.permissions,
         },
     };

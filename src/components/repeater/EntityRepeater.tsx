@@ -59,7 +59,6 @@ export interface EntityRepeaterProps<TEntity extends TDraft & { id?: number }, T
     getResultLabel: (entity: TEntity) => string;
     renderResult: (entity: TEntity) => ReactNode;
     renderSaved: (entity: TEntity) => ReactNode;
-    renderDraft: (draft: TDraft) => ReactNode;
     initialDraft: () => TDraft;
     loadEditDraft?: (entity: TEntity) => Promise<TDraft>;
     renderFields: EntityCreateModalProps<TDraft>["renderFields"];
@@ -83,7 +82,6 @@ export function EntityRepeater<TEntity extends TDraft & { id?: number }, TDraft>
     getResultLabel,
     renderResult,
     renderSaved,
-    renderDraft,
     initialDraft,
     loadEditDraft,
     renderFields,
@@ -156,13 +154,6 @@ export function EntityRepeater<TEntity extends TDraft & { id?: number }, TDraft>
         close();
     };
 
-    const renderModalFields: EntityCreateModalProps<TDraft>["renderFields"] = (draft, setDraft) => (
-        <>
-            {renderDraft(draft)}
-            {renderFields(draft, setDraft)}
-        </>
-    );
-
     return (
         <>
             <Repeater
@@ -175,11 +166,14 @@ export function EntityRepeater<TEntity extends TDraft & { id?: number }, TDraft>
                         <RepeaterActionButton
                             type="button"
                             variant="primary"
+                            isCircle
+                            title={`Create ${entityLabel}`}
+                            aria-label={`Create ${entityLabel}`}
                             disabled={actionsDisabled}
                             onClick={() => setModal("create")}
+                            style={{ marginLeft: "auto" }}
                         >
                             <Icon icon={faPlus} />
-                            Create {entityLabel}
                         </RepeaterActionButton>
                     </HeaderContent>
                 }
@@ -191,6 +185,7 @@ export function EntityRepeater<TEntity extends TDraft & { id?: number }, TDraft>
                 onAdd={() => setModal("search")}
                 addLabel={`Search ${entityLabel}`}
                 addIcon={faMagnifyingGlass}
+                addIconOnly
                 renderItem={(item) => (
                     <ItemRow>
                         <CardContent>{renderSaved(item.entity)}</CardContent>
@@ -227,7 +222,7 @@ export function EntityRepeater<TEntity extends TDraft & { id?: number }, TDraft>
                     title={`Create ${entityLabel}`}
                     submitLabel="Save"
                     initialValue={initialDraft}
-                    renderFields={renderModalFields}
+                    renderFields={renderFields}
                     isValid={isDraftValid}
                     onCreate={saveNew}
                     onClose={close}
@@ -239,7 +234,7 @@ export function EntityRepeater<TEntity extends TDraft & { id?: number }, TDraft>
                     title={`Edit ${entityLabel}`}
                     submitLabel="Save"
                     initialValue={() => editModal.draft}
-                    renderFields={renderModalFields}
+                    renderFields={renderFields}
                     isValid={isDraftValid}
                     onCreate={(draft) => saveEdit(editingItem, draft)}
                     onClose={close}

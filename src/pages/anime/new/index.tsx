@@ -1,5 +1,4 @@
 import { type SubmitEvent, useEffect, useRef, useState } from "react";
-import styled from "styled-components";
 import Link from "next/link";
 import { useRouter } from "next/router";
 
@@ -22,6 +21,16 @@ import {
     type EditableEntity,
     type UpsertProgress,
 } from "@/components/form/animeUpserts";
+import {
+    EditorForm,
+    FormContent,
+    FormLayout,
+    FormSection,
+    FormSectionTitle,
+    FormSidebar,
+    FormTab,
+} from "@/components/form/EditorLayout";
+import { ImageUploadField, type ImageUploadFields } from "@/components/form/ImageUploadField";
 import { ResourceForm, type ResourceFormFields } from "@/components/form/ResourceForm";
 import { SeriesForm, type SeriesFormFields } from "@/components/form/SeriesForm";
 import { StudioForm, type StudioFormFields } from "@/components/form/StudioForm";
@@ -29,6 +38,7 @@ import { SynonymsForm, type SynonymsFormFields } from "@/components/form/Synonym
 import { TextArea } from "@/components/form/TextArea";
 import type { ThemeFields } from "@/components/form/ThemeForm";
 import { ThemesForm } from "@/components/form/ThemesForm";
+import { DeleteContentButton } from "@/components/moderation/DeleteContentButton";
 import { createRepeaterId, EntityRepeater, type EntityRepeaterItem } from "@/components/repeater/EntityRepeater";
 import { Repeater } from "@/components/repeater/Repeater";
 import { SubmissionList } from "@/components/submission/SubmissionList";
@@ -36,7 +46,6 @@ import { Text } from "@/components/text/Text";
 import { Busy } from "@/components/utils/Busy";
 import { getFragmentData, graphql } from "@/graphql/generated";
 import useAuth from "@/hooks/useAuth";
-import theme from "@/theme";
 
 export type SeriesFormItem = EditableEntity<SeriesFormFields>;
 export type StudioFormItem = EditableEntity<StudioFormFields>;
@@ -45,85 +54,7 @@ export function getStaticProps() {
     return { props: { contentMaxWidth: 1440 } };
 }
 
-const StyledForm = styled.form`
-    position: relative;
-`;
-
-const FormLayout = styled.div`
-    display: grid;
-    grid-template-columns: 200px minmax(0, 1fr);
-    align-items: start;
-    gap: 40px;
-    width: 100%;
-
-    @media (max-width: 800px) {
-        grid-template-columns: minmax(0, 1fr);
-        gap: 24px;
-    }
-`;
-
-const FormSidebar = styled(Column)`
-    --gap: 24px;
-
-    position: sticky;
-    top: 24px;
-
-    @media (max-width: 800px) {
-        position: static;
-    }
-`;
-
-const FormContent = styled(Column)`
-    --gap: 32px;
-
-    min-width: 0;
-`;
-
-const FormTab = styled.button<{ $active: boolean }>`
-    width: 100%;
-    padding: 12px 16px;
-    border: none;
-    border-radius: 4px;
-    background: ${({ $active }) => ($active ? "rgba(128, 128, 128, 0.1)" : "transparent")};
-    color: ${theme.colors["text"]};
-    font-weight: ${({ $active }) => ($active ? 600 : 400)};
-    text-align: left;
-    cursor: pointer;
-
-    &:hover {
-        background: rgba(128, 128, 128, 0.15);
-    }
-`;
-
-export const FormRow = styled(Row)`
-    --gap: 16px;
-    --align-items: center;
-
-    width: 100%;
-`;
-
-export const FormSection = styled.div`
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
-
-    width: 100%;
-    min-width: 0;
-    box-sizing: border-box;
-
-    padding: 24px;
-
-    color: ${theme.colors["text-disabled"]};
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    border-radius: 8px;
-`;
-
-const FormSectionTitle = styled(Text)`
-    font-size: 16px;
-    font-weight: 600;
-`;
-
-const tabs = ["General", "Themes", "Resources", "Series", "Studios", "Submissions"] as const;
+const tabs = ["General", "Images", "Themes", "Resources", "Series", "Studios", "Submissions"] as const;
 
 type FormTabType = (typeof tabs)[number];
 
@@ -146,10 +77,16 @@ const animeTargetQuery = graphql(`
             season
             format
             synopsis
+            modNotes
             synonyms {
                 id
                 language
                 text
+            }
+            imagesV2 {
+                id
+                link
+                facet
             }
             resourcesV2 {
                 ...ResourceFormResource
@@ -182,6 +119,15 @@ const animeTargetQuery = graphql(`
                 type
                 sequence
                 slug
+                staff {
+                    id
+                    role
+                    alias
+                    relevance
+                    artist {
+                        ...ArtistEditorArtist
+                    }
+                }
                 group {
                     id
                     name
@@ -193,6 +139,9 @@ const animeTargetQuery = graphql(`
                     title {
                         romaji
                         native
+                    }
+                    resourcesV2 {
+                        ...ResourceFormResource
                     }
                     staff {
                         id
@@ -217,6 +166,9 @@ const animeTargetQuery = graphql(`
                     notes
                     spoiler
                     nsfw
+                    resources {
+                        ...ResourceFormResource
+                    }
                 }
             }
         }
@@ -261,18 +213,25 @@ const studioResourcesQuery = graphql(`
             resourcesV2 {
                 ...ResourceFormResource
             }
+            imagesV2 {
+                id
+                link
+                facet
+            }
         }
     }
 `);
 
-export default function AnimeFormPage() {
+export default function NewAnimePage() {
+    return <AnimeEditorPage />;
+}
+
+export function AnimeEditorPage({ slug }: { slug?: string }) {
     const router = useRouter();
 
     const { me, permissions, isLoading: isAuthLoading } = useAuth();
     const canManagePublishedEntities = permissions?.isModerator ?? false;
     const canOpenEditor = canManagePublishedEntities || permissions?.canCreateSubmission.allow;
-
-    const slug = typeof router.query.anime === "string" ? router.query.anime : undefined;
 
     const { data, loading, error } = useQuery(
         animeTargetQuery,
@@ -419,6 +378,7 @@ function AnimeEditor({ target: loadedTarget, canManagePublishedEntities }: Anime
     const [resources, setResources] = useState<Array<ResourceFormFields>>(target?.draft.resources ?? []);
     const [series, setSeries] = useState<Array<EntityRepeaterItem<SeriesFormItem>>>(target?.draft.series ?? []);
     const [studios, setStudios] = useState<Array<EntityRepeaterItem<StudioFormItem>>>(target?.draft.studios ?? []);
+    const [images, setImages] = useState<Array<ImageUploadFields>>([]);
 
     useEffect(() => {
         validationRequest?.field.reportValidity();
@@ -466,14 +426,21 @@ function AnimeEditor({ target: loadedTarget, canManagePublishedEntities }: Anime
         return {
             ...studio,
             resources: getFragmentData(resourceFormResource, data.studio.resourcesV2).map(toResourceFields),
+            currentImages: data.studio.imagesV2.filter((image) => image.facet === "LARGE_COVER"),
         };
     }
 
-    const draft: AnimeDraft = { anime: animeFields, themes, synonyms, resources, series, studios };
+    const draft: AnimeDraft = { anime: animeFields, themes, synonyms, resources, series, studios, images };
     const pendingDeletes: Array<ContentDeletion> = [
         ...deletions,
         ...studios.flatMap(({ entity }) =>
             (entity.removedResourceIds ?? []).map((id) => ({ kind: "resource" as const, id })),
+        ),
+        ...themes.flatMap((theme) =>
+            [
+                ...(theme.song?.removedResourceIds ?? []),
+                ...theme.entries.flatMap((entry) => entry.removedResourceIds ?? []),
+            ].map((id) => ({ kind: "resource" as const, id })),
         ),
     ];
     const markSaved = useUnsavedChanges();
@@ -605,7 +572,7 @@ function AnimeEditor({ target: loadedTarget, canManagePublishedEntities }: Anime
 
     return (
         <>
-            <StyledForm noValidate onSubmit={(event) => void handleSubmit(event)}>
+            <EditorForm noValidate onSubmit={(event) => void handleSubmit(event)}>
                 <FormLayout>
                     <FormSidebar>
                         <Row $wrap style={{ "--gap": "8px", "--justify-content": "flex-end" }}>
@@ -645,6 +612,15 @@ function AnimeEditor({ target: loadedTarget, canManagePublishedEntities }: Anime
                                     </FormTab>
                                 ))}
                         </Column>
+                        {target && (
+                            <DeleteContentButton
+                                kind="anime"
+                                id={target.id}
+                                title={target.draft.anime.title.romaji}
+                                disabled={busy}
+                                onDeleted={markSaved}
+                            />
+                        )}
                     </FormSidebar>
                     <FormContent
                         as="fieldset"
@@ -670,7 +646,11 @@ function AnimeEditor({ target: loadedTarget, canManagePublishedEntities }: Anime
                             <FormContent>
                                 <FormSection>
                                     <FormSectionTitle>Anime</FormSectionTitle>
-                                    <AnimeForm value={animeFields} setValue={setAnimeFields} />
+                                    <AnimeForm
+                                        value={animeFields}
+                                        setValue={setAnimeFields}
+                                        withModNotes={canManagePublishedEntities}
+                                    />
                                 </FormSection>
                                 <FormSection>
                                     <Repeater<SynonymsFormFields>
@@ -696,6 +676,19 @@ function AnimeEditor({ target: loadedTarget, canManagePublishedEntities }: Anime
                                 </FormSection>
                             </FormContent>
                         </div>
+                        {activeTab === "Images" && (
+                            <FormSection>
+                                <FormSectionTitle>Images</FormSectionTitle>
+                                <ImageUploadField
+                                    label="Cover image"
+                                    size="large"
+                                    current={target ? target.images : undefined}
+                                    value={images}
+                                    onChange={setImages}
+                                    onError={setError}
+                                />
+                            </FormSection>
+                        )}
                         {activeTab === "Themes" && (
                             <div data-form-tab="Themes">
                                 <ThemesForm
@@ -768,9 +761,6 @@ function AnimeEditor({ target: loadedTarget, canManagePublishedEntities }: Anime
                                             to={`/series/${item.slug}`}
                                         />
                                     )}
-                                    renderDraft={(draft) => (
-                                        <SummaryCard title={draft.title.romaji} description={draft.slug} />
-                                    )}
                                     initialDraft={() => ({
                                         title: {
                                             romaji: "",
@@ -806,7 +796,6 @@ function AnimeEditor({ target: loadedTarget, canManagePublishedEntities }: Anime
                                     renderSaved={(item) => (
                                         <StudioSummaryCard studio={item} linkToStudio={item.id !== undefined} />
                                     )}
-                                    renderDraft={(draft) => <StudioSummaryCard studio={draft} linkToStudio={false} />}
                                     initialDraft={() => ({
                                         name: "",
                                         slug: "",
@@ -818,6 +807,7 @@ function AnimeEditor({ target: loadedTarget, canManagePublishedEntities }: Anime
                                             value={draft}
                                             setValue={setDraft}
                                             withResources
+                                            withImages
                                             canDeletePublishedResources={canManagePublishedEntities}
                                         />
                                     )}
@@ -830,7 +820,7 @@ function AnimeEditor({ target: loadedTarget, canManagePublishedEntities }: Anime
                         )}
                     </FormContent>
                 </FormLayout>
-            </StyledForm>
+            </EditorForm>
         </>
     );
 }

@@ -25,7 +25,9 @@ const Results = styled.div<{ $columns: number }>`
     gap: 12px;
     max-height: 50vh;
     overflow-y: auto;
-    @media (max-width: 600px) { grid-template-columns: minmax(0, 1fr); }
+    @media (max-width: 600px) {
+        grid-template-columns: minmax(0, 1fr);
+    }
 `;
 
 const Result = styled.div`
@@ -33,7 +35,8 @@ const Result = styled.div`
     min-width: 0;
     border: 1px solid transparent;
     border-radius: 8px;
-    &:hover, &:focus-within {
+    &:hover,
+    &:focus-within {
         border-color: #7aefdd;
         background: rgba(255, 255, 255, 0.04);
     }
@@ -48,7 +51,10 @@ const SelectButton = styled.button`
     border-radius: inherit;
     background: transparent;
     cursor: pointer;
-    &:focus-visible { outline: 2px solid #7aefdd; outline-offset: -2px; }
+    &:focus-visible {
+        outline: 2px solid #7aefdd;
+        outline-offset: -2px;
+    }
 `;
 
 export interface EntitySearchModalProps<T> {
@@ -104,7 +110,7 @@ export function EntitySearchModal<T>({
     };
 
     return (
-        <EntityModal title={title} onClose={onClose} closeOnOutsideClick>
+        <EntityModal title={title} onClose={onClose} width={1040} minHeight={640} closeOnOutsideClick>
             <SearchForm>
                 <SearchField>
                     <Input

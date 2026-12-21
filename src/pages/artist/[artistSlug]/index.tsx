@@ -9,6 +9,7 @@ import { uniq, uniqBy } from "lodash-es";
 import type { ParsedUrlQuery } from "querystring";
 
 import { Column } from "@/components/box/Flex";
+import { Button } from "@/components/button/Button";
 import { FilterToggleButton } from "@/components/button/FilterToggleButton";
 import { Card } from "@/components/card/Card";
 import { ThemeSummaryCard } from "@/components/card/ThemeSummaryCard";
@@ -218,6 +219,7 @@ export const ARTIST_DETAIL_PAGE_ARTIST = graphql(`
         }
         members {
             edges {
+                id
                 alias
                 as
                 notes
@@ -233,6 +235,7 @@ export const ARTIST_DETAIL_PAGE_ARTIST = graphql(`
         }
         groups {
             edges {
+                id
                 alias
                 as
                 notes
@@ -386,18 +389,15 @@ export default function ArtistDetailPage({ artist: artistFragment, informationMa
             uniqBy(
                 filterSongStaffs(songStaffs.filter(getSongStaffFilter(filterSongStaffPerformedWith)), null, null),
                 (staff) => staff.song.id,
-            ).reduce(
-                (prev, curr) => {
-                    const group = prev.get(curr.alias);
-                    if (!group) {
-                        prev.set(curr.alias, [curr]);
-                    } else {
-                        group.push(curr);
-                    }
-                    return prev;
-                },
-                new Map<string | null, Array<SongStaff>>(),
-            ),
+            ).reduce((prev, curr) => {
+                const group = prev.get(curr.alias);
+                if (!group) {
+                    prev.set(curr.alias, [curr]);
+                } else {
+                    group.push(curr);
+                }
+                return prev;
+            }, new Map<string | null, Array<SongStaff>>()),
         [songStaffs, filterSongStaffPerformedWith, filterSongStaffs],
     );
     const songStaffsAsSelf = songStaffsGroupedByAlias.get(null) ?? [];
@@ -433,6 +433,9 @@ export default function ArtistDetailPage({ artist: artistFragment, informationMa
                     <MultiCoverImage
                         items={images.map((image) => ({ largeCover: image.link, name: artist.name.main }))}
                     />
+                    <Button asChild>
+                        <Link href={`/artist/${artist.slug}/edit`}>Edit</Link>
+                    </Button>
                     <DescriptionList>
                         {artist.name.native && (
                             <DescriptionList.Item title="Native Name">

@@ -2,6 +2,8 @@ import { Column } from "@/components/box/Flex";
 import { FormField, FormFields } from "@/components/form/FormFields";
 import { Input } from "@/components/form/Input";
 import { NumberInput } from "@/components/form/NumberInput";
+import type { ResourceFormFields } from "@/components/form/ResourceForm";
+import { ResourcesRepeater } from "@/components/form/ResourcesRepeater";
 import Switch from "@/components/form/Switch";
 import { TextArea } from "@/components/form/TextArea";
 import { Text } from "@/components/text/Text";
@@ -14,16 +16,23 @@ export interface EntryFields {
     notes: string;
     spoiler: boolean;
     nsfw: boolean;
+    resources?: Array<ResourceFormFields>;
+    removedResourceIds?: Array<number>;
 }
 
-type EntryDetails = Pick<EntryFields, "key" | "version" | "episodes" | "notes" | "spoiler" | "nsfw">;
+type EntryDetails = Pick<
+    EntryFields,
+    "key" | "version" | "episodes" | "notes" | "spoiler" | "nsfw" | "resources" | "removedResourceIds"
+>;
 
 export function EntryForm({
     value,
     setValue,
+    canRemovePublishedResources = false,
 }: {
     value: EntryDetails;
     setValue: (value: Partial<EntryDetails>) => void;
+    canRemovePublishedResources?: boolean;
 }) {
     return (
         <Column style={{ "--gap": "16px" }}>
@@ -38,10 +47,7 @@ export function EntryForm({
                 </FormField>
                 <FormField>
                     <Text>Episodes</Text>
-                    <Input
-                        value={value.episodes ?? ""}
-                        onChange={(episodes) => setValue({ episodes })}
-                    />
+                    <Input value={value.episodes ?? ""} onChange={(episodes) => setValue({ episodes })} />
                 </FormField>
                 <FormField>
                     <Text>Spoiler</Text>
@@ -62,11 +68,17 @@ export function EntryForm({
             </FormFields>
             <FormField>
                 <Text>Notes</Text>
-                <TextArea
-                    value={value.notes}
-                    onChange={(event) => setValue({ notes: event.target.value })}
-                />
+                <TextArea value={value.notes} onChange={(event) => setValue({ notes: event.target.value })} />
             </FormField>
+            {value.resources && (
+                <ResourcesRepeater
+                    value={value.resources}
+                    onChange={(resources, removed) =>
+                        setValue({ resources, removedResourceIds: [...(value.removedResourceIds ?? []), ...removed] })
+                    }
+                    canRemovePublished={canRemovePublishedResources}
+                />
+            )}
         </Column>
     );
 }

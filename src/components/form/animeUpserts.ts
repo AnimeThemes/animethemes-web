@@ -1,9 +1,11 @@
 import type { ApolloClient, TypedDocumentNode } from "@apollo/client";
 import type { VariablesOf } from "@graphql-typed-document-node/core";
 
+import { applyContentDeletes } from "@/components/form/animeDeletes";
 import type { AnimeFormFields } from "@/components/form/AnimeForm";
-import type { ArtistChoice } from "@/components/form/ArtistForm";
+import type { ArtistChoice, ArtistMemberFields } from "@/components/form/ArtistForm";
 import type { GroupChoice } from "@/components/form/GroupForm";
+import type { CurrentImage, ImageUploadFields } from "@/components/form/ImageUploadField";
 import type { ResourceFormFields } from "@/components/form/ResourceForm";
 import type { SeriesFormFields } from "@/components/form/SeriesForm";
 import type { SongChoice } from "@/components/form/SongForm";
@@ -13,6 +15,7 @@ import type { ThemeFields } from "@/components/form/ThemeForm";
 import type { EntityRepeaterItem } from "@/components/repeater/EntityRepeater";
 import { graphql } from "@/graphql/generated";
 import type { SaveAnimeInput, SaveArtistInput } from "@/graphql/generated/graphql";
+import { mutateWithFiles } from "@/graphql/upload";
 
 export type EditableEntity<T> = T & { id?: number; dirty?: boolean; original?: T };
 
@@ -23,6 +26,7 @@ export interface AnimeDraft {
     resources: Array<ResourceFormFields>;
     series: Array<EntityRepeaterItem<EditableEntity<SeriesFormFields>>>;
     studios: Array<EntityRepeaterItem<EditableEntity<StudioFormFields>>>;
+    images?: Array<ImageUploadFields>;
 }
 
 const contentUpserts = {
@@ -110,6 +114,20 @@ const contentUpserts = {
             }
         }
     `),
+    saveArtistMember: graphql(`
+        mutation SaveArtistMember($id: Int, $input: SaveArtistMemberInput!) {
+            saveArtistMember(id: $id, input: $input) {
+                id
+            }
+        }
+    `),
+    saveThemeStaff: graphql(`
+        mutation SaveThemeStaff($id: Int, $input: SaveThemeStaffInput!) {
+            saveThemeStaff(id: $id, input: $input) {
+                id
+            }
+        }
+    `),
     saveResource: graphql(`
         mutation SaveResource($id: Int, $input: SaveResourceInput!) {
             saveResource(id: $id, input: $input) {
@@ -119,9 +137,24 @@ const contentUpserts = {
     `),
 };
 
+const deleteArtistMemberMutation = graphql(`
+    mutation DeleteArtistMember($id: Int!) {
+        deleteArtistMember(id: $id)
+    }
+`);
+
+const uploadImageMutation = graphql(`
+    mutation UploadImage($input: UploadImageInput!, $file: Upload!) {
+        uploadImage(input: $input, file: $file) {
+            id
+        }
+    }
+`);
+
 export type ContentSaveOperation = keyof typeof contentUpserts;
-type Operation = ContentSaveOperation;
-type InputFor<K extends Operation> = VariablesOf<(typeof contentUpserts)[K]>["input"];
+type SaveOperation = ContentSaveOperation;
+type Operation = SaveOperation | "uploadImage";
+type InputFor<K extends SaveOperation> = VariablesOf<(typeof contentUpserts)[K]>["input"];
 
 type EntityReference = number | { ref: string };
 type WithReferences<T> = T extends number
@@ -132,13 +165,26 @@ type WithReferences<T> = T extends number
         }
       : T;
 
-export type ContentUpsert = {
-    [K in Operation]: { operation: K; key: string; id?: number; input: WithReferences<InputFor<K>> };
-}[Operation];
+type ImageOwner = { anime: EntityReference } | { artist: EntityReference } | { studio: EntityReference };
+
+export interface ImageUpsert {
+    operation: "uploadImage";
+    key: string;
+    id?: undefined;
+    input: { entity: ImageOwner };
+    file: File;
+}
+
+export type ContentUpsert =
+    | {
+          [K in SaveOperation]: { operation: K; key: string; id?: number; input: WithReferences<InputFor<K>> };
+      }[SaveOperation]
+    | ImageUpsert;
 
 export interface AnimeTarget {
     id: number;
     draft: AnimeDraft;
+    images?: Array<CurrentImage>;
 }
 
 function animeInput(anime: AnimeFormFields): SaveAnimeInput {
@@ -151,6 +197,7 @@ function animeInput(anime: AnimeFormFields): SaveAnimeInput {
         },
         slug: anime.slug.trim(),
         synopsis: anime.synopsis?.trim(),
+        modNotes: anime.modNotes?.trim(),
     };
 }
 
@@ -204,7 +251,12 @@ export async function savePublishedChoice<K extends PublishedOperation>(
     return { ...choice, id: saved.id };
 }
 
-type ResourceOwner = { anime: EntityReference } | { studio: EntityReference } | { artist: EntityReference };
+type ResourceOwner =
+    | { anime: EntityReference }
+    | { studio: EntityReference }
+    | { artist: EntityReference }
+    | { song: EntityReference }
+    | { entry: EntityReference };
 
 function resourceInput(resource: Pick<ResourceFormFields, "link" | "site" | "external_id" | "as">) {
     return {
@@ -231,6 +283,72 @@ function resourceStep(resource: ResourceFormFields, entity?: ResourceOwner): Con
     };
 }
 
+function imageSteps(images: Array<ImageUploadFields> = [], entity: ImageOwner): Array<ImageUpsert> {
+    return images.map((image) => ({
+        operation: "uploadImage",
+        key: `image:${image.id}`,
+        input: { entity },
+        file: image.file,
+    }));
+}
+
+function memberInput(member: Pick<ArtistMemberFields, "alias" | "as" | "notes">, relevance?: number) {
+    return {
+        alias: member.alias?.trim() || null,
+        as: member.as?.trim() || null,
+        notes: member.notes?.trim() || null,
+        relevance,
+    };
+}
+
+function memberSteps(
+    artist: ArtistChoice,
+    artistId: EntityReference,
+    memberRef: (member: ArtistChoice) => EntityReference,
+    keepReferences: boolean,
+): Array<ContentUpsert> {
+    const steps: Array<ContentUpsert> = [];
+
+    for (const [index, member] of (artist.members ?? []).entries()) {
+        if (!member.member) {
+            throw new Error(`Select an artist for every member of ${artist.name.main}.`);
+        }
+
+        const relevance = index + 1;
+
+        if (member.id !== undefined && !member.dirty && member.original?.relevance === relevance) {
+            continue;
+        }
+
+        const memberId = memberRef(member.member);
+        const fields = { ...memberInput(member, relevance), memberId };
+        const patch =
+            member.id !== undefined && member.original
+                ? changedFields(fields, {
+                      ...memberInput(member.original, member.original.relevance),
+                      memberId: member.original.memberId,
+                  })
+                : fields;
+
+        if (member.id !== undefined && !Object.keys(patch).length) {
+            continue;
+        }
+
+        steps.push({
+            operation: "saveArtistMember",
+            key: `artist-member:${member.key}`,
+            id: member.id,
+            input: {
+                ...patch,
+                ...(keepReferences ? { memberId } : {}),
+                artistId: member.id === undefined || keepReferences ? artistId : undefined,
+            },
+        } as ContentUpsert);
+    }
+
+    return steps;
+}
+
 function editedResources(resources: Array<ResourceFormFields> = []) {
     return resources.filter(
         (resource) =>
@@ -247,7 +365,7 @@ function buildSteps(
     isSubmission = false,
     submissionSources = "",
 ): Array<ContentUpsert> {
-    const { anime, themes, synonyms, resources, series, studios } = draft;
+    const { anime, themes, synonyms, resources, series, studios, images = [] } = draft;
 
     const steps = new Map<string, ContentUpsert>();
 
@@ -257,8 +375,19 @@ function buildSteps(
         return { ref: step.key };
     }
 
+    const visitedArtists = new Set<string>();
+
     function artistRef(artist: ArtistChoice): EntityReference {
+        const visitKey = String(artist.id ?? artist.localId);
+        const firstVisit = !visitedArtists.has(visitKey);
+        visitedArtists.add(visitKey);
+
         if (isSubmission && artist.id !== undefined) {
+            if (firstVisit) {
+                imageSteps(artist.images, { artist: artist.id }).forEach(add);
+                memberSteps(artist, artist.id, artistRef, true).forEach(add);
+            }
+
             return artist.id;
         }
 
@@ -282,6 +411,11 @@ function buildSteps(
             add(resourceStep(resource, { artist: artistId }));
         }
 
+        if (firstVisit) {
+            imageSteps(artist.images, { artist: artistId }).forEach(add);
+            memberSteps(artist, artistId, artistRef, isSubmission).forEach(add);
+        }
+
         return artistId;
     }
 
@@ -294,6 +428,8 @@ function buildSteps(
             ...(isSubmission ? { submissionSources: submissionSources.trim() } : {}),
         },
     });
+
+    imageSteps(images, { anime: animeId }).forEach(add);
 
     for (const synonym of synonyms) {
         if (!synonym.text.trim()) {
@@ -365,6 +501,8 @@ function buildSteps(
         for (const resource of isSubmission && entity.id !== undefined ? [] : editedResources(entity.resources)) {
             add(resourceStep(resource, { studio: studioId }));
         }
+
+        imageSteps(entity.images, { studio: studioId }).forEach(add);
     }
 
     for (const theme of themes) {
@@ -396,6 +534,10 @@ function buildSteps(
         }
 
         if (song && songId !== null) {
+            for (const resource of editedResources(song.resources)) {
+                add(resourceStep(resource, { song: songId }));
+            }
+
             const updateOrder = song.staffOrderChanged || song.staff.some((staff) => staff.id === undefined);
 
             for (const [index, staff] of song.staff.entries()) {
@@ -463,9 +605,49 @@ function buildSteps(
             },
         });
 
+        for (const [index, staff] of (theme.staff ?? []).entries()) {
+            if (!staff.artist || !staff.role.trim()) {
+                throw new Error(`Select an artist and enter a role for every staff credit in ${theme.slug}.`);
+            }
+
+            const relevance = index + 1;
+
+            if (staff.id !== undefined && !staff.dirty && staff.original?.relevance === relevance) {
+                continue;
+            }
+
+            const artistId = artistRef(staff.artist);
+            const fields = { role: staff.role.trim(), alias: staff.alias?.trim() || null, relevance, artistId };
+            const original = staff.original;
+            const patch =
+                staff.id !== undefined && original
+                    ? changedFields(fields, {
+                          role: original.role.trim(),
+                          alias: original.alias?.trim() || null,
+                          relevance: original.relevance,
+                          artistId: original.artistId,
+                      })
+                    : fields;
+
+            if (staff.id !== undefined && !Object.keys(patch).length) {
+                continue;
+            }
+
+            add({
+                operation: "saveThemeStaff",
+                key: `theme-staff:${staff.key}`,
+                id: staff.id,
+                input: {
+                    ...patch,
+                    ...(isSubmission ? { artistId } : {}),
+                    themeId: staff.id === undefined || isSubmission ? themeId : undefined,
+                },
+            } as ContentUpsert);
+        }
+
         for (const entry of theme.entries) {
             if (entry.version == null) throw new Error(`Enter a version for every entry in ${theme.slug}.`);
-            add({
+            const entryId = add({
                 operation: "saveEntry",
                 key: `entry:${entry.key}`,
                 id: entry.id,
@@ -478,6 +660,10 @@ function buildSteps(
                     nsfw: entry.nsfw,
                 },
             });
+
+            for (const resource of editedResources(entry.resources)) {
+                add(resourceStep(resource, { entry: entryId }));
+            }
         }
     }
 
@@ -512,6 +698,9 @@ const submissionParent: Partial<Record<Operation, string>> = {
     saveSongStaff: "songId",
     saveSynonym: "entity",
     saveResource: "entity",
+    uploadImage: "entity",
+    saveArtistMember: "artistId",
+    saveThemeStaff: "themeId",
 };
 
 export function buildAnimeUpserts(
@@ -604,6 +793,15 @@ export async function saveContentRecord(
     return saved.id;
 }
 
+export async function uploadImageRecord(input: object, file: File) {
+    const data = await mutateWithFiles(uploadImageMutation, {
+        input: input as VariablesOf<typeof uploadImageMutation>["input"],
+        file,
+    });
+
+    return data.uploadImage.id;
+}
+
 export type UpsertProgress = Map<string, { id: number; publishedId?: number; input: string }>;
 
 const submissionFields: Partial<Record<string, string>> = {
@@ -624,6 +822,9 @@ const submissionComparisons = new Set<Operation>([
     "saveSynonym",
     "saveAnimeSeries",
     "saveAnimeStudio",
+    "uploadImage",
+    "saveArtistMember",
+    "saveThemeStaff",
 ]);
 
 export async function applyAnimeUpserts(
@@ -648,6 +849,7 @@ async function applyUpserts(
     steps: Array<ContentUpsert>,
     progress: UpsertProgress,
     isSubmission: boolean,
+    rootKey = "anime",
 ) {
     function resolve(input: object): object {
         return Object.fromEntries(
@@ -722,15 +924,19 @@ async function applyUpserts(
         try {
             const resolved = resolve(step.input);
             const needsSubmissionId = isSubmission && submissionComparisons.has(step.operation);
-            const submissionId = needsSubmissionId ? progress.get("anime")?.id : undefined;
+            const submissionId = needsSubmissionId ? progress.get(rootKey)?.id : undefined;
 
             if (needsSubmissionId && submissionId === undefined) {
-                throw new Error("The anime submission has not been saved.");
+                throw new Error("The submission has not been saved.");
             }
 
             const input = submissionId === undefined ? resolved : { ...resolved, submissionId };
 
-            const fingerprint = JSON.stringify(input);
+            const fingerprint = JSON.stringify(
+                step.operation === "uploadImage"
+                    ? { input, file: [step.file.name, step.file.size, step.file.lastModified] }
+                    : input,
+            );
 
             const previous = progress.get(step.key);
 
@@ -744,7 +950,10 @@ async function applyUpserts(
 
             const id = isSubmission ? step.id : (previous?.id ?? step.id);
 
-            const savedId = await saveContentRecord(client, step.operation, id, input);
+            const savedId =
+                step.operation === "uploadImage"
+                    ? await uploadImageRecord(input, step.file)
+                    : await saveContentRecord(client, step.operation, id, input);
 
             progress.set(step.key, { id: savedId, publishedId: step.id, input: fingerprint });
         } catch (error) {
@@ -778,12 +987,50 @@ export async function savePublishedArtist(
         );
     }
 
+    steps.push(...imageSteps(artist.images, { artist: artist.id ?? { ref: key } }));
+
+    const memberRef = (member: ArtistChoice): EntityReference => {
+        if (member.id !== undefined) {
+            return member.id;
+        }
+
+        const memberKey = `artist:${member.localId}`;
+
+        if (!steps.some((step) => step.key === memberKey)) {
+            steps.push({ operation: "saveArtist", key: memberKey, input: artistInput(member) });
+        }
+
+        return { ref: memberKey };
+    };
+
+    const members = memberSteps(artist, artist.id ?? { ref: key }, memberRef, false);
+    steps.push(...members);
+
     await applyUpserts(client, steps, progress, false);
+
+    for (const id of artist.removedMemberIds ?? []) {
+        await client.mutate({ mutation: deleteArtistMemberMutation, variables: { id } });
+    }
 
     return {
         ...artist,
         id: artist.id ?? progress.get(key)!.id,
         original: undefined,
+        images: [],
+        removedMemberIds: [],
+        members: artist.members?.map((member, index) => {
+            const memberId = member.member?.id ?? progress.get(`artist:${member.member?.localId}`)?.id;
+            const original = { ...memberInput(member), memberId, relevance: index + 1 };
+
+            return {
+                ...member,
+                id: member.id ?? progress.get(`artist-member:${member.key}`)?.id,
+                member: member.member && { ...member.member, id: memberId },
+                relevance: index + 1,
+                dirty: false,
+                original,
+            };
+        }),
         resources: artist.resources?.map((resource) => ({
             ...resource,
             publishedId: resource.publishedId ?? progress.get(`resource:${resource.id}`)?.id,
@@ -796,4 +1043,179 @@ export async function savePublishedArtist(
             },
         })),
     };
+}
+
+export const ARTIST_EDITOR_ROOT = "artist-root";
+
+function artistEditorInput(artist: Pick<ArtistChoice, "name" | "slug" | "information">) {
+    return { ...artistInput(artist), information: artist.information?.trim() || null };
+}
+
+function synonymInput(synonym: Pick<SynonymsFormFields, "text" | "language">) {
+    return { text: synonym.text.trim(), language: synonym.language?.trim() || null };
+}
+
+/**
+ * Saves the edit of a published artist. Moderators publish directly; everyone else creates a
+ * submission rooted on the artist that carries every change.
+ */
+export async function saveArtistEditor(
+    client: ApolloClient,
+    artist: ArtistChoice & { id: number },
+    original: ArtistChoice,
+    progress: UpsertProgress,
+    isSubmission: boolean,
+    submissionSources = "",
+) {
+    const steps: Array<ContentUpsert> = [];
+    const entity = { artist: artist.id };
+    const input = changedFields(artistEditorInput(artist), artistEditorInput(original));
+
+    if (isSubmission || Object.keys(input).length) {
+        steps.push({
+            operation: "saveArtist",
+            key: ARTIST_EDITOR_ROOT,
+            id: artist.id,
+            input: isSubmission ? { ...input, submissionSources: submissionSources.trim() } : input,
+        });
+    }
+
+    const originalSynonyms = new Map(
+        (original.synonyms ?? []).flatMap((synonym) =>
+            synonym.publishedId === undefined ? [] : [[synonym.publishedId, synonymInput(synonym)] as const],
+        ),
+    );
+
+    for (const synonym of artist.synonyms ?? []) {
+        if (!synonym.text.trim()) {
+            throw new Error("Enter text for each synonym.");
+        }
+
+        const fields = synonymInput(synonym);
+        const previous = synonym.publishedId === undefined ? undefined : originalSynonyms.get(synonym.publishedId);
+        const patch = previous ? changedFields(fields, previous) : { ...fields, entity };
+
+        if (previous && !Object.keys(patch).length) {
+            continue;
+        }
+
+        steps.push({ operation: "saveSynonym", key: `synonym:${synonym.id}`, id: synonym.publishedId, input: patch });
+    }
+
+    for (const resource of editedResources(artist.resources)) {
+        steps.push(resourceStep(resource, resource.publishedId === undefined ? entity : undefined));
+    }
+
+    steps.push(...imageSteps(artist.images, entity));
+
+    const memberRef = (member: ArtistChoice): EntityReference => {
+        if (member.id !== undefined) {
+            return member.id;
+        }
+
+        const memberKey = `artist:${member.localId}`;
+
+        if (!steps.some((step) => step.key === memberKey)) {
+            steps.push({ operation: "saveArtist", key: memberKey, input: artistInput(member) });
+        }
+
+        return { ref: memberKey };
+    };
+
+    steps.push(...memberSteps(artist, artist.id, memberRef, isSubmission));
+
+    await applyUpserts(client, steps, progress, isSubmission, ARTIST_EDITOR_ROOT);
+
+    if (!isSubmission) {
+        for (const id of artist.removedMemberIds ?? []) {
+            await client.mutate({ mutation: deleteArtistMemberMutation, variables: { id } });
+        }
+    }
+
+    return isSubmission ? progress.get(ARTIST_EDITOR_ROOT)?.id : artist.id;
+}
+
+export interface AnimeLinkChanges {
+    addedAnimeIds: Array<number>;
+    removedLinkIds: Array<number>;
+}
+
+function seriesInput(series: SeriesFormFields) {
+    return { title: { romaji: series.title.romaji.trim() }, slug: series.slug.trim() };
+}
+
+function studioInput(studio: Pick<StudioFormFields, "name" | "slug">) {
+    return { name: studio.name.trim(), slug: studio.slug.trim() };
+}
+
+export async function saveSeriesEditor(
+    client: ApolloClient,
+    series: SeriesFormFields & { id: number },
+    original: SeriesFormFields,
+    links: AnimeLinkChanges,
+    progress: UpsertProgress,
+    completed: Set<string>,
+) {
+    const steps: Array<ContentUpsert> = [];
+    const input = changedFields(seriesInput(series), seriesInput(original));
+
+    if (Object.keys(input).length) {
+        steps.push({ operation: "saveSeries", key: "series", id: series.id, input });
+    }
+
+    for (const animeId of links.addedAnimeIds) {
+        steps.push({
+            operation: "saveAnimeSeries",
+            key: `anime-series:${animeId}`,
+            input: { animeId, seriesId: series.id },
+        });
+    }
+
+    await applyUpserts(client, steps, progress, false);
+    await applyContentDeletes(
+        client,
+        links.removedLinkIds.map((id) => ({ kind: "animeSeries" as const, id })),
+        completed,
+    );
+}
+
+export async function saveStudioEditor(
+    client: ApolloClient,
+    studio: StudioFormFields & { id: number },
+    original: StudioFormFields,
+    links: AnimeLinkChanges,
+    progress: UpsertProgress,
+    completed: Set<string>,
+) {
+    const steps: Array<ContentUpsert> = [];
+    const entity = { studio: studio.id };
+    const input = changedFields(studioInput(studio), studioInput(original));
+
+    if (Object.keys(input).length) {
+        steps.push({ operation: "saveStudio", key: "studio", id: studio.id, input });
+    }
+
+    for (const resource of editedResources(studio.resources)) {
+        steps.push(resourceStep(resource, resource.publishedId === undefined ? entity : undefined));
+    }
+
+    steps.push(...imageSteps(studio.images, entity));
+
+    for (const animeId of links.addedAnimeIds) {
+        steps.push({
+            operation: "saveAnimeStudio",
+            key: `anime-studio:${animeId}`,
+            input: { animeId, studioId: studio.id },
+        });
+    }
+
+    await applyUpserts(client, steps, progress, false);
+    await applyContentDeletes(
+        client,
+        [
+            ...links.removedLinkIds.map((id) => ({ kind: "animeStudio" as const, id })),
+            ...(studio.removedResourceIds ?? []).map((id) => ({ kind: "resource" as const, id })),
+        ],
+        completed,
+    );
 }

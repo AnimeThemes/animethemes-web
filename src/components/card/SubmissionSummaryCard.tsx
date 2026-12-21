@@ -14,12 +14,14 @@ import { SubmissionStatusBadge } from "@/components/tag/SubmissionStatusBadge";
 import { Text } from "@/components/text/Text";
 import { Collapse } from "@/components/utils/Collapse";
 import { type FragmentType, getFragmentData, graphql } from "@/graphql/generated";
+import type { SubmissionType } from "@/graphql/generated/graphql";
 import useToggle from "@/hooks/useToggle";
 import extractImages from "@/utils/extractImages";
 
-export const SUBMISSION_SUMMARY_CARD_ANIME_SUBMISSION = graphql(`
-    fragment SubmissionSummaryCardAnimeSubmission on AnimeSubmission {
+export const SUBMISSION_SUMMARY_CARD_SUBMISSION = graphql(`
+    fragment SubmissionSummaryCardSubmission on Submission {
         id
+        type
         status
         createdAt
         finishedAt
@@ -41,18 +43,37 @@ export const SUBMISSION_SUMMARY_CARD_ANIME_SUBMISSION = graphql(`
                 ...extractImagesImage
             }
         }
-        submission {
+        animeSubmission {
             id
             title {
                 romaji
             }
         }
+        artist {
+            id
+            slug
+            name {
+                main
+            }
+            imagesV2 {
+                ...extractImagesImage
+            }
+        }
+        artistSubmission {
+            id
+            name {
+                main
+            }
+        }
     }
 `);
 
-const SubmissionRow = styled.div`
+const SubmissionRow = styled.div<{ $hideModerator?: boolean }>`
     display: grid;
-    grid-template-columns: 4rem minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) 9rem repeat(2, minmax(0, 1fr)) 2.5rem;
+    grid-template-columns: ${({ $hideModerator }) =>
+        $hideModerator
+            ? "4rem minmax(0, 2fr) minmax(0, 1fr) 9rem repeat(2, minmax(0, 1fr)) 2.5rem"
+            : "4rem minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) 9rem repeat(2, minmax(0, 1fr)) 2.5rem"};
     align-items: center;
     gap: 16px;
     padding: 0 24px 0 4px;
@@ -83,11 +104,22 @@ const SubmissionDetailsLayout = styled.div`
     cursor: default;
 `;
 
-export function SubmissionSummaryHeader() {
+export function SubmissionSummaryHeader({
+    hideModerator = false,
+    type,
+}: {
+    hideModerator?: boolean;
+    type?: SubmissionType;
+}) {
+    const subject = type === "ARTIST" ? "Artist" : type === "ANIME" ? "Anime" : "Subject";
+    const labels = hideModerator
+        ? [subject, "Submitter", "Status", "Submitted at", "Finished at"]
+        : [subject, "Submitter", "Moderator", "Status", "Submitted at", "Finished at"];
+
     return (
-        <SubmissionRow>
+        <SubmissionRow $hideModerator={hideModerator}>
             <span aria-hidden="true" />
-            {["Anime", "Submitter", "Moderator", "Status", "Submitted at", "Finished at"].map((label) => (
+            {labels.map((label) => (
                 <Text key={label} variant="small" color="text-muted">
                     {label}
                 </Text>
@@ -97,21 +129,39 @@ export function SubmissionSummaryHeader() {
 }
 
 interface SubmissionSummaryCardProps {
-    submission: FragmentType<typeof SUBMISSION_SUMMARY_CARD_ANIME_SUBMISSION>;
+    submission: FragmentType<typeof SUBMISSION_SUMMARY_CARD_SUBMISSION>;
+    hideModerator?: boolean;
 }
 
-export function SubmissionSummaryCard({ submission: submissionFragment }: SubmissionSummaryCardProps) {
-    const submission = getFragmentData(SUBMISSION_SUMMARY_CARD_ANIME_SUBMISSION, submissionFragment);
+export function SubmissionSummaryCard({
+    submission: submissionFragment,
+    hideModerator = false,
+}: SubmissionSummaryCardProps) {
+    const submission = getFragmentData(SUBMISSION_SUMMARY_CARD_SUBMISSION, submissionFragment);
     const [isExpanded, toggleExpanded] = useToggle();
     const router = useRouter();
-    const title = submission.submission?.title.romaji || submission.anime?.title.romaji || "Untitled anime";
-    const { smallCover, largeCover } = extractImages(submission.anime?.imagesV2 ?? []);
+    const isArtist = submission.type === "ARTIST";
+    const title = isArtist
+        ? submission.artistSubmission?.name.main || submission.artist?.name.main || "Unnamed artist"
+        : submission.animeSubmission?.title.romaji || submission.anime?.title.romaji || "Untitled anime";
+    const { smallCover, largeCover } = extractImages(
+        (isArtist ? submission.artist?.imagesV2 : submission.anime?.imagesV2) ?? [],
+    );
     const submissionLink = `/submissions/${submission.id}`;
-    const animeLink = submission.anime ? `/anime/${submission.anime.slug}` : submissionLink;
+    let animeLink = submissionLink;
+    if (isArtist && submission.artist) {
+        animeLink = `/artist/${submission.artist.slug}`;
+    } else if (!isArtist && submission.anime) {
+        animeLink = `/anime/${submission.anime.slug}`;
+    }
 
     return (
         <SubmissionSurface>
-            <SubmissionRow onClick={() => void router.push(submissionLink)} style={{ cursor: "pointer" }}>
+            <SubmissionRow
+                $hideModerator={hideModerator}
+                onClick={() => void router.push(submissionLink)}
+                style={{ cursor: "pointer" }}
+            >
                 <SubmissionCoverLink href={animeLink} onClick={(event) => event.stopPropagation()}>
                     <SubmissionCover src={smallCover ?? largeCover} alt={title} />
                 </SubmissionCoverLink>
@@ -136,15 +186,17 @@ export function SubmissionSummaryCard({ submission: submissionFragment }: Submis
                         onClick={(event) => event.stopPropagation()}
                     >
                         #{submission.id}
-                        {!submission.anime && " · New"}
+                        {!isArtist && !submission.anime && " · New"}
                     </Text>
                 </Column>
                 <Text wrapAnywhere link={!!submission.submitter}>
                     {submission.submitter?.name || "Unknown"}
                 </Text>
-                <Text wrapAnywhere link={!!submission.moderator}>
-                    {submission.moderator?.name || "Unassigned"}
-                </Text>
+                {!hideModerator && (
+                    <Text wrapAnywhere link={!!submission.moderator}>
+                        {submission.moderator?.name || "Unassigned"}
+                    </Text>
+                )}
                 <SubmissionStatusBadge status={submission.status} />
                 <Text variant="small" weight="400">
                     {submission.createdAt}

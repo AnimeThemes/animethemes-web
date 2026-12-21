@@ -10,7 +10,7 @@ export default function SubmissionsPage() {
             <SEO title="Review submissions" />
             <ModeratorGate>
                 <Column style={{ "--gap": "24px" }}>
-                    <Text variant="h1">Anime submissions</Text>
+                    <Text variant="h1">Submissions</Text>
                     <SubmissionList />
                 </Column>
             </ModeratorGate>

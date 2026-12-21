@@ -4,6 +4,7 @@ import type { GroupChoice } from "@/components/form/GroupForm";
 import { Input } from "@/components/form/Input";
 import { NumberInput } from "@/components/form/NumberInput";
 import type { SongChoice } from "@/components/form/SongForm";
+import type { ThemeStaffFields } from "@/components/form/ThemeStaffForm";
 import { Listbox, ListboxOption } from "@/components/listbox/Listbox";
 import { Text } from "@/components/text/Text";
 import type { ThemeType } from "@/graphql/generated/graphql";
@@ -17,6 +18,7 @@ export interface ThemeFields {
     group: GroupChoice | null;
     song: SongChoice | null;
     entries: Array<EntryFields>;
+    staff?: Array<ThemeStaffFields>;
 }
 
 type ThemeDetails = Pick<ThemeFields, "type" | "sequence" | "slug">;
@@ -40,7 +42,9 @@ export function ThemeForm({
                     value={value.type}
                     onValueChange={(type) => setValue({ type: type as ThemeFields["type"] })}
                 >
-                    <ListboxOption value={null} hidden>Select</ListboxOption>
+                    <ListboxOption value={null} hidden>
+                        Select
+                    </ListboxOption>
                     <ListboxOption value="OP">Opening</ListboxOption>
                     <ListboxOption value="ED">Ending</ListboxOption>
                     <ListboxOption value="IN">Insert Song</ListboxOption>

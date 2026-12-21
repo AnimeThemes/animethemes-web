@@ -9,8 +9,10 @@ import { graphql } from "@/graphql/generated";
 
 const submissionDetailsQuery = graphql(`
     query SubmissionListDetails($id: Int!) {
-        animeSubmission(id: $id) {
+        submission(id: $id) {
             id
+            type
+            changedFields
             sources
             moderatorNotes
             synonyms {
@@ -34,6 +36,12 @@ const submissionDetailsQuery = graphql(`
             studios {
                 __typename
             }
+            artistMembers {
+                __typename
+            }
+            images {
+                __typename
+            }
         }
     }
 `);
@@ -48,7 +56,7 @@ export function SubmissionSummaryTable({ id }: { id: number }) {
         variables: { id },
         fetchPolicy: "no-cache",
     });
-    const submission = data?.animeSubmission;
+    const submission = data?.submission;
 
     if (loading)
         return (
@@ -64,15 +72,26 @@ export function SubmissionSummaryTable({ id }: { id: number }) {
         );
     if (!submission) return null;
 
-    const counts = [
-        ["Synonyms", submission.synonyms.length],
-        ["Resources", submission.resources.length],
-        ["Themes", submission.themes.length],
-        ["Entries", submission.entries.length],
-        ["Song staff", submission.songStaffs.length],
-        ["Series", submission.series.length],
-        ["Studios", submission.studios.length],
-    ];
+    const counts =
+        submission.type === "ARTIST"
+            ? [
+                  ["Changed fields", submission.changedFields.length],
+                  ["Synonyms", submission.synonyms.length],
+                  ["Resources", submission.resources.length],
+                  ["Members", submission.artistMembers.length],
+                  ["Images", submission.images.length],
+              ]
+            : [
+                  ["Changed fields", submission.changedFields.length],
+                  ["Synonyms", submission.synonyms.length],
+                  ["Resources", submission.resources.length],
+                  ["Themes", submission.themes.length],
+                  ["Entries", submission.entries.length],
+                  ["Song staff", submission.songStaffs.length],
+                  ["Series", submission.series.length],
+                  ["Studios", submission.studios.length],
+                  ["Images", submission.images.length],
+              ];
 
     return (
         <>

@@ -2,6 +2,7 @@ import type { Dispatch, SetStateAction } from "react";
 
 import { AnimeForm, type AnimeFormFields } from "@/components/form/AnimeForm";
 import { type ArtistChoice, ArtistForm } from "@/components/form/ArtistForm";
+import { ArtistMemberForm, type ArtistMemberFormFields } from "@/components/form/ArtistMemberForm";
 import { type EntryFields, EntryForm } from "@/components/form/EntryForm";
 import { type GroupChoice, GroupForm } from "@/components/form/GroupForm";
 import { ResourceForm, type ResourceFormFields } from "@/components/form/ResourceForm";
@@ -11,6 +12,7 @@ import { SongStaffForm, type SongStaffFormFields } from "@/components/form/SongS
 import { StudioForm, type StudioFormFields } from "@/components/form/StudioForm";
 import { SynonymsForm, type SynonymsFormFields } from "@/components/form/SynonymsForm";
 import { type ThemeFields, ThemeForm } from "@/components/form/ThemeForm";
+import { ThemeStaffForm, type ThemeStaffFormFields } from "@/components/form/ThemeStaffForm";
 import type { ReviewNode, ReviewValues } from "@/utils/reviewTree";
 
 interface ReviewRecordFormProps {
@@ -52,6 +54,7 @@ export function ReviewRecordForm({ node, values, onChange, formId }: ReviewRecor
             return (
                 <AnimeForm
                     value={value}
+                    fields={node.visibleFields}
                     setValue={setter(value, (next) => ({
                         "title.romaji": next.title.romaji,
                         "title.english": next.title.english,
@@ -129,13 +132,55 @@ export function ReviewRecordForm({ node, values, onChange, formId }: ReviewRecor
             return (
                 <ArtistForm
                     value={value}
+                    fields={node.visibleFields}
                     withResources={false}
+                    withImages={false}
                     setValue={setter(value, (next) => ({
                         "name.main": next.name.main,
                         "name.native": next.name.native,
                         slug: next.slug,
                         information: next.information ?? null,
                     }))}
+                />
+            );
+        }
+        case "themeStaff": {
+            const value: ThemeStaffFormFields = {
+                role: text("role"),
+                alias: string("alias"),
+                relevance: number("relevance") ?? undefined,
+            };
+            return (
+                <ThemeStaffForm
+                    value={value}
+                    withRelevance
+                    setValue={(changes) => {
+                        const next = { ...value, ...changes };
+                        onChange({ role: next.role, alias: next.alias, relevance: next.relevance ?? null });
+                    }}
+                />
+            );
+        }
+        case "artistMember": {
+            const value: ArtistMemberFormFields = {
+                alias: string("alias"),
+                as: string("as"),
+                notes: string("notes"),
+                relevance: number("relevance") ?? undefined,
+            };
+            return (
+                <ArtistMemberForm
+                    value={value}
+                    withRelevance
+                    setValue={(changes) => {
+                        const next = { ...value, ...changes };
+                        onChange({
+                            alias: next.alias,
+                            as: next.as,
+                            notes: next.notes,
+                            relevance: next.relevance ?? null,
+                        });
+                    }}
                 />
             );
         }

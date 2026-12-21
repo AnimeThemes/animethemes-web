@@ -178,7 +178,8 @@ function SortableRow({
 }
 
 export const RepeaterActionButton = styled(Button)`
-    padding: 8px 16px;
+    padding: ${({ isCircle }) => (isCircle ? "8px" : "8px 16px")};
+    min-width: ${({ isCircle }) => (isCircle ? "34px" : "auto")};
     min-height: 34px;
     font-size: 13px;
     gap: 8px;
@@ -191,6 +192,7 @@ interface RepeaterProps<T> {
     getKey: (item: T) => string | number;
     header?: ReactNode;
     itemTitle?: (item: T, index: number) => ReactNode;
+    itemActions?: (item: T, index: number) => ReactNode;
     initiallyCollapsed?: (item: T) => boolean;
     transparentItems?: boolean;
     createItem?: () => T;
@@ -200,6 +202,7 @@ interface RepeaterProps<T> {
     renderItem: (item: T, update: (item: Partial<T>) => void, index: number) => ReactNode;
     addLabel?: string;
     addIcon?: IconDefinition;
+    addIconOnly?: boolean;
     disabled?: boolean;
     reorderable?: boolean;
     onReorder?: (value: Array<T>) => void;
@@ -215,6 +218,7 @@ export function Repeater<T>({
     getKey,
     header,
     itemTitle,
+    itemActions,
     initiallyCollapsed,
     transparentItems = false,
     createItem,
@@ -224,6 +228,7 @@ export function Repeater<T>({
     renderItem,
     addLabel = "Add",
     addIcon = faPlus,
+    addIconOnly = false,
     disabled = false,
     reorderable = false,
     onReorder = onChange,
@@ -293,6 +298,7 @@ export function Repeater<T>({
                     initiallyCollapsed={initiallyCollapsed?.(item)}
                     actions={
                         <>
+                            {itemActions?.(item, index)}
                             {duplicate}
                             {remove}
                         </>
@@ -303,6 +309,7 @@ export function Repeater<T>({
                 <StyledRepeaterRow key={key} $align={alignItems}>
                     <StyledRepeaterContent>{content()}</StyledRepeaterContent>
                     {handle}
+                    {itemActions?.(item, index)}
                     {duplicate}
                     {remove}
                 </StyledRepeaterRow>
@@ -341,9 +348,17 @@ export function Repeater<T>({
                 <RepeaterHeader>
                     {header || <span />}
                     {(onAdd || createItem) && (
-                        <RepeaterActionButton type="button" variant="primary" disabled={disabled} onClick={addItem}>
+                        <RepeaterActionButton
+                            type="button"
+                            variant="primary"
+                            disabled={disabled}
+                            onClick={addItem}
+                            isCircle={addIconOnly}
+                            title={addIconOnly ? addLabel : undefined}
+                            aria-label={addIconOnly ? addLabel : undefined}
+                        >
                             <Icon icon={addIcon} />
-                            {addLabel}
+                            {!addIconOnly && addLabel}
                         </RepeaterActionButton>
                     )}
                 </RepeaterHeader>

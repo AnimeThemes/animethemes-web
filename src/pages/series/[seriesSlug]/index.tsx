@@ -10,6 +10,7 @@ import { FilterToggleButton } from "@/components/button/FilterToggleButton";
 import { AnimeSummaryCard } from "@/components/card/AnimeSummaryCard";
 import { SidebarContainer } from "@/components/container/SidebarContainer";
 import { MultiCoverImage } from "@/components/image/MultiCoverImage";
+import { ModeratorEditButton } from "@/components/moderation/ModeratorEditButton";
 import { SearchFilterGroup } from "@/components/search-filter/SearchFilterGroup";
 import { SearchFilterSortBy } from "@/components/search-filter/SearchFilterSortBy";
 import { SEO } from "@/components/seo/SEO";
@@ -121,11 +122,14 @@ export default function SeriesDetailPage({ series: seriesFragment }: SeriesDetai
             <SEO title={series.title.romaji} />
             <Text variant="h1">{series.title.romaji}</Text>
             <SidebarContainer>
-                <StyledDesktopOnly>
-                    <MultiCoverImage
-                        items={anime.map((anime) => ({ images: anime.imagesV2, name: anime.title.romaji }))}
-                    />
-                </StyledDesktopOnly>
+                <Column style={{ "--gap": "24px" }}>
+                    <StyledDesktopOnly>
+                        <MultiCoverImage
+                            items={anime.map((anime) => ({ images: anime.imagesV2, name: anime.title.romaji }))}
+                        />
+                    </StyledDesktopOnly>
+                    <ModeratorEditButton href={`/series/${series.slug}/edit`} />
+                </Column>
                 <Column style={{ "--gap": "24px" }}>
                     <Row style={{ "--justify-content": "space-between", "--align-items": "center" }}>
                         <Text variant="h2">

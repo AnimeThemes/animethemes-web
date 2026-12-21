@@ -12,6 +12,7 @@ import { Card } from "@/components/card/Card";
 import { Icon } from "@/components/icon/Icon";
 import { SEO } from "@/components/seo/SEO";
 import { ReviewContentEditor } from "@/components/submission/ReviewContentEditor";
+import { SubmissionImageReview } from "@/components/submission/SubmissionImageReview";
 import { SubmissionModerationDetails } from "@/components/submission/SubmissionModerationDetails";
 import { SubmissionModerationForm } from "@/components/submission/SubmissionModerationForm";
 import { SubmissionStatusBadge } from "@/components/tag/SubmissionStatusBadge";
@@ -22,9 +23,11 @@ import useAuth from "@/hooks/useAuth";
 import { buildReviewTree, keepAnimeIndependentProgress, type ReviewProgress } from "@/utils/reviewTree";
 
 const submissionReviewQuery = graphql(`
-    query AnimeSubmissionReview($id: Int!) {
-        animeSubmission(id: $id) {
+    query SubmissionReview($id: Int!) {
+        submission(id: $id) {
             id
+            type
+            changedFields
             status
             sources
             moderatorNotes
@@ -50,7 +53,26 @@ const submissionReviewQuery = graphql(`
                     native
                 }
             }
-            submission {
+            artist {
+                ...ArtistSummaryCardArtist
+                id
+                slug
+                name {
+                    main
+                    native
+                }
+                information
+            }
+            artistSubmission {
+                id
+                slug
+                name {
+                    main
+                    native
+                }
+                information
+            }
+            animeSubmission {
                 id
                 slug
                 year
@@ -248,8 +270,133 @@ const submissionReviewQuery = graphql(`
                     }
                 }
             }
+            themeStaffs {
+                theme {
+                    id
+                    slug
+                }
+                themeStaff {
+                    id
+                    role
+                    alias
+                    relevance
+                    artist {
+                        ...ArtistSummaryCardArtist
+                        id
+                        slug
+                        name {
+                            main
+                            native
+                        }
+                        information
+                    }
+                }
+                submission {
+                    id
+                    role
+                    alias
+                    relevance
+                    themeSubmission {
+                        id
+                        slug
+                    }
+                    artist {
+                        ...ArtistSummaryCardArtist
+                        id
+                        slug
+                        name {
+                            main
+                            native
+                        }
+                        information
+                    }
+                    artistSubmission {
+                        id
+                        slug
+                        name {
+                            main
+                            native
+                        }
+                        information
+                    }
+                }
+            }
+            artistMembers {
+                artistMember {
+                    id
+                    alias
+                    as
+                    notes
+                    relevance
+                    artist {
+                        ...ArtistSummaryCardArtist
+                        id
+                        slug
+                        name {
+                            main
+                            native
+                        }
+                        information
+                    }
+                    member {
+                        ...ArtistSummaryCardArtist
+                        id
+                        slug
+                        name {
+                            main
+                            native
+                        }
+                        information
+                    }
+                }
+                submission {
+                    id
+                    alias
+                    as
+                    notes
+                    relevance
+                    artist {
+                        ...ArtistSummaryCardArtist
+                        id
+                        slug
+                        name {
+                            main
+                            native
+                        }
+                        information
+                    }
+                    artistSubmission {
+                        id
+                        slug
+                        name {
+                            main
+                            native
+                        }
+                        information
+                    }
+                    member {
+                        ...ArtistSummaryCardArtist
+                        id
+                        slug
+                        name {
+                            main
+                            native
+                        }
+                        information
+                    }
+                    memberSubmission {
+                        id
+                        slug
+                        name {
+                            main
+                            native
+                        }
+                        information
+                    }
+                }
+            }
             series {
-                series {
+                animeSeries {
                     id
                     series {
                         id
@@ -278,7 +425,7 @@ const submissionReviewQuery = graphql(`
                 }
             }
             studios {
-                studio {
+                animeStudio {
                     id
                     studio {
                         ...StudioSummaryCardStudio
@@ -298,6 +445,39 @@ const submissionReviewQuery = graphql(`
                     studioSubmission {
                         id
                         slug
+                        name
+                    }
+                }
+            }
+            images {
+                image {
+                    id
+                    link
+                }
+                submission {
+                    id
+                    imageSubmission {
+                        id
+                        link
+                    }
+                    artist {
+                        id
+                        name {
+                            main
+                        }
+                    }
+                    artistSubmission {
+                        id
+                        name {
+                            main
+                        }
+                    }
+                    studio {
+                        id
+                        name
+                    }
+                    studioSubmission {
+                        id
                         name
                     }
                 }
@@ -431,7 +611,7 @@ export default function SubmissionReviewPage() {
 
     return (
         <>
-            <SEO title="Review anime submission" />
+            <SEO title="Review submission" />
             {!router.isReady || isLoading ? (
                 <Text role="status">Loading…</Text>
             ) : !me ? (
@@ -461,15 +641,18 @@ function SubmissionReview({ id, canModerate }: { id: number; canModerate: boolea
             </Text>
         );
     }
-    if (!data?.animeSubmission) return <Text role="alert">Submission not found.</Text>;
+    if (!data?.submission) return <Text role="alert">Submission not found.</Text>;
 
-    const submission = data.animeSubmission;
+    const submission = data.submission;
+    const isArtist = submission.type === "ARTIST";
     const readOnly = !canModerate || submission.status !== "PENDING";
     const tree = buildReviewTree(submission, readOnly ? {} : progress);
-    const title = submission.submission?.title.romaji || submission.anime?.title.romaji || "Untitled anime";
+    const title = isArtist
+        ? submission.artistSubmission?.name.main || submission.artist?.name.main || "Unnamed artist"
+        : submission.animeSubmission?.title.romaji || submission.anime?.title.romaji || "Untitled anime";
 
     async function fetchLatest() {
-        return (await refetch()).data?.animeSubmission;
+        return (await refetch()).data?.submission;
     }
 
     async function ensureEditable() {
@@ -483,7 +666,7 @@ function SubmissionReview({ id, canModerate }: { id: number; canModerate: boolea
 
         if (saved && saved.status !== "PENDING") {
             setProgress({});
-        } else if (saved?.anime && tree.publishedId !== undefined && saved.anime.id !== tree.publishedId) {
+        } else if (!isArtist && saved?.anime && tree.publishedId !== undefined && saved.anime.id !== tree.publishedId) {
             // The submission now points to another anime: drop progress tied to the old one.
             setProgress((previous) => keepAnimeIndependentProgress(submission, previous));
         }
@@ -500,8 +683,8 @@ function SubmissionReview({ id, canModerate }: { id: number; canModerate: boolea
                 <Column style={{ "--gap": "6px" }}>
                     <Text variant="h1">{title}</Text>
                     <Text color="text-muted">
-                        {submission.anime ? "Edit" : "New"} · Submission #{submission.id} by{" "}
-                        {submission.submitter?.name || "Unknown"}
+                        {isArtist ? "Artist" : "Anime"} · {submission.anime || submission.artist ? "Edit" : "New"} ·
+                        Submission #{submission.id} by {submission.submitter?.name || "Unknown"}
                     </Text>
                 </Column>
                 <SubmissionStatusBadge status={submission.status} />
@@ -517,6 +700,26 @@ function SubmissionReview({ id, canModerate }: { id: number; canModerate: boolea
                         </Column>
                     </Card>
                     <ReviewContentEditor
+                        extraStages={
+                            submission.images.length
+                                ? [
+                                      {
+                                          key: "images",
+                                          label: "Images",
+                                          count: submission.images.length,
+                                          content: (
+                                              <SubmissionImageReview
+                                                  submission={submission}
+                                                  progress={progress}
+                                                  animeId={tree.publishedId}
+                                                  readOnly={readOnly}
+                                                  onPublished={refetch}
+                                              />
+                                          ),
+                                      },
+                                  ]
+                                : []
+                        }
                         key={`${submission.anime?.id ?? "new"}:${readOnly}`}
                         node={tree}
                         readOnly={readOnly}
