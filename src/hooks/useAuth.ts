@@ -47,16 +47,21 @@ const USE_AUTH_ME_QUERY = graphql(`
             id
             name
             email
-            roles {
-                id
-                name
+        }
+        permissions {
+            isModerator
+            canDeleteContent
+            canCreateSubmission {
+                allow
+                reason
             }
+            canRevalidatePages
         }
     }
 `);
 
 export default function useAuth() {
-    const { data } = useQuery(USE_AUTH_ME_QUERY);
+    const { data, loading: isLoading } = useQuery(USE_AUTH_ME_QUERY);
 
     const [registerMutation] = useMutation(
         graphql(`
@@ -107,13 +112,14 @@ export default function useAuth() {
         `),
     );
 
-    async function login({ email, password }: LoginOptions): Promise<Result<void, ValidationError<LoginOptions>>> {
+    async function login({ email, password, remember }: LoginOptions): Promise<Result<void, ValidationError<LoginOptions>>> {
         try {
             await loginMutation({
                 variables: {
                     input: {
                         email,
                         password,
+                        remember,
                     },
                 },
             });
@@ -286,6 +292,8 @@ export default function useAuth() {
 
     return {
         me: data?.me,
+        permissions: data?.permissions,
+        isLoading,
         register,
         login,
         updateUserInformation,

@@ -3,6 +3,7 @@ import styled from "styled-components";
 import type { GetServerSideProps } from "next";
 import { useRouter } from "next/router";
 
+import { NetworkStatus } from "@apollo/client";
 import { useMutation, useQuery } from "@apollo/client/react";
 import {
     faArrowTurnDown,
@@ -24,6 +25,7 @@ import { FilterToggleButton } from "@/components/button/FilterToggleButton";
 import { IconTextButton } from "@/components/button/IconTextButton";
 import { VideoSummaryCard } from "@/components/card/VideoSummaryCard";
 import { SidebarContainer } from "@/components/container/SidebarContainer";
+import { DescriptionList } from "@/components/description-list/DescriptionList";
 import { PlaylistTrackAddDialog } from "@/components/dialog/PlaylistTrackAddDialog";
 import { Icon } from "@/components/icon/Icon";
 import { MultiCoverImage } from "@/components/image/MultiCoverImage";
@@ -33,6 +35,7 @@ import { SearchFilterSortBy } from "@/components/search-filter/SearchFilterSortB
 import { SEO } from "@/components/seo/SEO";
 import { Text } from "@/components/text/Text";
 import { Collapse } from "@/components/utils/Collapse";
+import { InfiniteListFooter } from "@/components/utils/InfiniteListFooter";
 import PlayerContext, {
     createWatchListItem,
     WATCH_LIST_ITEM_ENTRY,
@@ -41,6 +44,7 @@ import PlayerContext, {
 } from "@/context/playerContext";
 import createApolloClient from "@/graphql/createApolloClient";
 import { getFragmentData, graphql } from "@/graphql/generated";
+import useInfiniteScroll from "@/hooks/useInfiniteScroll";
 import useToggle from "@/hooks/useToggle";
 import theme from "@/theme";
 import {
@@ -143,33 +147,68 @@ export const FAVORITES_PAGE_FAVORITE = graphql(`
     }
 `);
 
+const FAVORITE_PAGE_SIZE = 50;
+
 export const FAVORITES_PAGE_QUERY = graphql(`
-    query FavoritesPagePlaylist {
-        me {
+    query UserFavoritesPage($name: String!, $pagination: PaginationInput) {
+        user(name: $name) {
             id
-            favorites(sort: POSITION) {
-                id
-                ...FavoritesPageFavorite
+            name
+            favoritesCount
+            permissions {
+                canUpdateFavorites
+                canDeleteFavorites
+            }
+            favorites(pagination: $pagination, sort: [POSITION]) {
+                nodes {
+                    id
+                    ...FavoritesPageFavorite
+                }
+                pageInfo {
+                    endCursor
+                    hasNextPage
+                }
             }
         }
     }
 `);
 
-interface FavoritesPageProps extends SharedPageProps {
-    favorites: Array<ResultOf<typeof FAVORITES_PAGE_FAVORITE>>;
+interface FavoritePageInfo {
+    endCursor?: string | null;
+    hasNextPage: boolean;
 }
 
-type FavoritesPageParams = ParsedUrlQuery;
+interface FavoritesPageProps extends SharedPageProps {
+    username: string;
+    favorites: Array<ResultOf<typeof FAVORITES_PAGE_FAVORITE>>;
+    favoritesPageInfo: FavoritePageInfo;
+    favoritesCount: number;
+    canUpdateFavorites: boolean;
+    canDeleteFavorites: boolean;
+}
 
-export default function FavoritesPage({ favorites: favoriteFragments }: FavoritesPageProps) {
-    const { data } = useQuery(FAVORITES_PAGE_QUERY);
+interface FavoritesPageParams extends ParsedUrlQuery {
+    username: string;
+}
 
-    const favorites = data ? extractValidFavorites(data) : favoriteFragments;
+export default function FavoritesPage({
+    username,
+    favorites: favoriteFragments,
+    favoritesPageInfo: initialFavoritesPageInfo,
+    favoritesCount: initialFavoritesCount,
+    canUpdateFavorites: initialCanUpdate,
+    canDeleteFavorites: initialCanDelete,
+}: FavoritesPageProps) {
+    const { data, fetchMore, networkStatus } = useQuery(FAVORITES_PAGE_QUERY, {
+        variables: { name: username, pagination: { first: FAVORITE_PAGE_SIZE } },
+        notifyOnNetworkStatusChange: true,
+    });
 
-    if (!favorites) {
-        location.reload();
-        throw new Error("User lost auth.");
-    }
+    const favorites = (data ? extractValidFavorites(data) : null) ?? favoriteFragments;
+    const favoritesPageInfo = data?.user?.favorites.pageInfo ?? initialFavoritesPageInfo;
+    const favoritesCount = data?.user?.favoritesCount ?? initialFavoritesCount;
+    const canReorder = data?.user?.permissions?.canUpdateFavorites ?? initialCanUpdate;
+    const canDelete = data?.user?.permissions?.canDeleteFavorites ?? initialCanDelete;
 
     const { setWatchList, setWatchListFactory, setCurrentWatchListItem } = useContext(PlayerContext);
     const router = useRouter();
@@ -178,12 +217,76 @@ export default function FavoritesPage({ favorites: favoriteFragments }: Favorite
     const [sortBy, setSortBy] = useState<keyof typeof comparators>(UNSORTED);
 
     const [favoritesPrevious, setFavoritesPrevious] = useState(favorites);
-    const [favoritesSortedByUser, setFavoritesSortedByUser] = useState(favorites);    
-    const favoritesSorted = useMemo(() => [...favoritesSortedByUser].sort(comparators[sortBy]), [sortBy, favoritesSortedByUser]);
+    const [favoritesSortedByUser, setFavoritesSortedByUser] = useState(favorites);
+    const favoritesSorted = useMemo(
+        () => [...favoritesSortedByUser].sort(comparators[sortBy]),
+        [sortBy, favoritesSortedByUser],
+    );
 
-    const playAll = useCallback(
-        (initiatingVideoIndex: number) => {
-            const watchList = favoritesSorted.map((favorite) =>
+    const loadFavoritePage = useCallback(
+        (cursor: string) =>
+            fetchMore({
+                variables: { pagination: { first: FAVORITE_PAGE_SIZE, after: cursor } },
+                updateQuery: (previous, { fetchMoreResult }) => {
+                    if (!previous.user || !fetchMoreResult.user) return previous;
+
+                    return {
+                        user: {
+                            ...previous.user,
+                            favorites: {
+                                ...fetchMoreResult.user.favorites,
+                                nodes: [...previous.user.favorites.nodes, ...fetchMoreResult.user.favorites.nodes],
+                            },
+                        },
+                    };
+                },
+            }),
+        [fetchMore],
+    );
+
+    const loadRemainingFavorites = useCallback(async () => {
+        const loaded: Array<ResultOf<typeof FAVORITES_PAGE_FAVORITE>> = [];
+        let cursor = favoritesPageInfo.endCursor;
+        let hasNextPage = favoritesPageInfo.hasNextPage;
+
+        while (hasNextPage && cursor) {
+            const { data } = await loadFavoritePage(cursor);
+
+            loaded.push(...(extractValidFavorites(data) ?? []));
+            cursor = data?.user?.favorites.pageInfo.endCursor;
+            hasNextPage = data?.user?.favorites.pageInfo.hasNextPage ?? false;
+        }
+
+        return loaded;
+    }, [favoritesPageInfo, loadFavoritePage]);
+
+    const loadAllFavoritesSorted = useCallback(async () => {
+        const remaining = await loadRemainingFavorites();
+        const known = new Set(favoritesSortedByUser.map((favorite) => favorite.id));
+
+        return [...favoritesSortedByUser, ...remaining.filter((favorite) => !known.has(favorite.id))].sort(
+            comparators[sortBy],
+        );
+    }, [favoritesSortedByUser, loadRemainingFavorites, sortBy]);
+
+    const { loadMoreRef, paginationError, retry } = useInfiniteScroll({
+        cursor: favoritesPageInfo.endCursor,
+        enabled: favoritesPageInfo.hasNextPage && sortBy === UNSORTED && networkStatus === NetworkStatus.ready,
+        loadMore: loadFavoritePage,
+    });
+
+    function changeSort(value: keyof typeof comparators) {
+        if (value !== UNSORTED && favoritesPageInfo.hasNextPage) {
+            void loadRemainingFavorites();
+        }
+
+        startTransition(() => setSortBy(value));
+    }
+
+    const playAllAsync = useCallback(
+        async (initiatingVideoIndex: number) => {
+            const allFavorites = await loadAllFavoritesSorted();
+            const watchList = allFavorites.map((favorite) =>
                 createWatchListItem(
                     getFragmentData(WATCH_LIST_ITEM_VIDEO, favorite.entry.videos.nodes[0]),
                     getFragmentData(WATCH_LIST_ITEM_ENTRY, favorite.entry),
@@ -194,15 +297,19 @@ export default function FavoritesPage({ favorites: favoriteFragments }: Favorite
             setWatchListFactory(null);
             setCurrentWatchListItem(watchList[initiatingVideoIndex]);
         },
-        [setCurrentWatchListItem, setWatchList, setWatchListFactory, favoritesSorted],
+        [loadAllFavoritesSorted, setCurrentWatchListItem, setWatchList, setWatchListFactory],
     );
 
-    const shuffleAll = useCallback(() => {
-        if (favoritesSorted.length === 0) {
+    const playAll = useCallback((index: number) => void playAllAsync(index), [playAllAsync]);
+
+    const shuffleAllAsync = useCallback(async () => {
+        const allFavorites = await loadAllFavoritesSorted();
+
+        if (allFavorites.length === 0) {
             return;
         }
         const watchList = shuffle(
-            favoritesSorted.map((favorite) =>
+            allFavorites.map((favorite) =>
                 createWatchListItem(
                     getFragmentData(WATCH_LIST_ITEM_VIDEO, favorite.entry.videos.nodes[0]),
                     getFragmentData(WATCH_LIST_ITEM_ENTRY, favorite.entry),
@@ -221,7 +328,9 @@ export default function FavoritesPage({ favorites: favoriteFragments }: Favorite
             const videoSlug = createVideoSlug(theme, entry, video);
             void router.push(`/anime/${anime.slug}/${videoSlug}`);
         }
-    }, [router, setCurrentWatchListItem, setWatchList, setWatchListFactory, favoritesSorted]);
+    }, [loadAllFavoritesSorted, router, setCurrentWatchListItem, setWatchList, setWatchListFactory]);
+
+    const shuffleAll = useCallback(() => void shuffleAllAsync(), [shuffleAllAsync]);
 
     const [updateFavoriteMutation] = useMutation(
         graphql(`
@@ -267,19 +376,24 @@ export default function FavoritesPage({ favorites: favoriteFragments }: Favorite
 
     return (
         <>
-            <SEO title="Favorites" />
-            <Text variant="h1">Your Favorites</Text>
+            <SEO title={`${username}'s Favorites`} />
+            <Text variant="h1">{username}&apos;s Favorites</Text>
             <SidebarContainer>
                 <Column style={{ "--gap": "24px" }}>
                     <StyledDesktopOnly>
                         <MultiCoverImage key={JSON.stringify(coverImageItems)} items={coverImageItems} />
                     </StyledDesktopOnly>
+                    <DescriptionList>
+                        <DescriptionList.Item title="Favorites of">
+                            <Text link>{username}</Text>
+                        </DescriptionList.Item>
+                    </DescriptionList>
                 </Column>
                 <Column style={{ "--gap": "24px" }}>
                     <StyledHeader>
                         <Text variant="h2">
                             Themes
-                            <Text color="text-disabled"> ({favorites.length})</Text>
+                            <Text color="text-disabled"> ({favoritesCount})</Text>
                         </Text>
                         {favorites.length > 0 && (
                             <IconTextButton icon={faShuffle} collapsible onClick={shuffleAll}>
@@ -290,10 +404,7 @@ export default function FavoritesPage({ favorites: favoriteFragments }: Favorite
                     </StyledHeader>
                     <Collapse collapse={!showFilter}>
                         <SearchFilterGroup>
-                            <SearchFilterSortBy
-                                value={sortBy}
-                                setValue={(sortBy) => startTransition(() => setSortBy(sortBy))}
-                            >
+                            <SearchFilterSortBy value={sortBy} setValue={changeSort}>
                                 <SearchFilterSortBy.Option value={UNSORTED}>Unsorted</SearchFilterSortBy.Option>
                                 <SearchFilterSortBy.Option value={SONG_A_Z}>A ➜ Z (Song)</SearchFilterSortBy.Option>
                                 <SearchFilterSortBy.Option value={SONG_Z_A}>Z ➜ A (Song)</SearchFilterSortBy.Option>
@@ -306,10 +417,18 @@ export default function FavoritesPage({ favorites: favoriteFragments }: Favorite
                     </Collapse>
                     <FavoritesEntryList
                         favorites={favoritesSorted}
-                        isReorderable={sortBy === UNSORTED}
+                        isReorderable={canReorder && sortBy === UNSORTED}
+                        canDelete={canDelete}
                         playAll={playAll}
                         updateFavoriteOrderRemote={updateFavoriteOrderRemote}
                         updateFavoriteOrder={setFavoritesSortedByUser}
+                    />
+                    <InfiniteListFooter
+                        loadMoreRef={loadMoreRef}
+                        hasNextPage={favoritesPageInfo.hasNextPage && sortBy === UNSORTED}
+                        isLoadingMore={networkStatus === NetworkStatus.fetchMore}
+                        paginationError={paginationError}
+                        retry={retry}
                     />
                 </Column>
             </SidebarContainer>
@@ -320,6 +439,7 @@ export default function FavoritesPage({ favorites: favoriteFragments }: Favorite
 interface FavoritesEntryListProps {
     favorites: Array<ResultOf<typeof FAVORITES_PAGE_FAVORITE>>;
     isReorderable: boolean;
+    canDelete: boolean;
     playAll: (index: number) => void;
     updateFavoriteOrderRemote: (favoriteId: number) => void;
     updateFavoriteOrder: (favorites: Array<ResultOf<typeof FAVORITES_PAGE_FAVORITE>>) => void;
@@ -328,6 +448,7 @@ interface FavoritesEntryListProps {
 const FavoritesEntryList = memo(function FavoritesEntryList({
     favorites,
     isReorderable,
+    canDelete,
     playAll,
     updateFavoriteOrderRemote,
     updateFavoriteOrder,
@@ -340,6 +461,7 @@ const FavoritesEntryList = memo(function FavoritesEntryList({
                         <FavoritesEntry
                             key={favorite.id}
                             favorite={favorite}
+                            canDelete={canDelete}
                             isDraggable
                             onPlay={() => playAll(index)}
                             onDragEnd={() => updateFavoriteOrderRemote(favorite.id)}
@@ -352,10 +474,11 @@ const FavoritesEntryList = memo(function FavoritesEntryList({
                         <FavoritesEntry
                             key={favorite.id}
                             favorite={favorite}
+                            canDelete={canDelete}
                             onPlay={() => playAll(index)}
                         />
                     ))}
-                </div>   
+                </div>
             )}
         </StyledReorderContainer>
     );
@@ -373,12 +496,13 @@ const StyledDragHandle = styled(Icon)`
 
 interface FavoritesEntryProps {
     favorite: ResultOf<typeof FAVORITES_PAGE_FAVORITE>;
+    canDelete: boolean;
     isDraggable?: boolean;
     onPlay: () => void;
     onDragEnd?: () => void;
 }
 
-function FavoritesEntry({ favorite, isDraggable, onPlay, onDragEnd }: FavoritesEntryProps) {
+function FavoritesEntry({ favorite, canDelete, isDraggable, onPlay, onDragEnd }: FavoritesEntryProps) {
     const { watchList, addWatchListItem, addWatchListItemNext } = useContext(PlayerContext);
     const controls = useDragControls();
 
@@ -433,7 +557,11 @@ function FavoritesEntry({ favorite, isDraggable, onPlay, onDragEnd }: FavoritesE
                         me
                             ? {
                                   ...me,
-                                  favorites: me.favorites.filter((favorite) => favorite.favoriteable.__typename === "Entry" && favorite.favoriteable.id !== entry.id),
+                                  favorites: me.favorites.filter(
+                                      (favorite) =>
+                                          favorite.favoriteable.__typename === "Entry" &&
+                                          favorite.favoriteable.id !== entry.id,
+                                  ),
                               }
                             : undefined,
                 );
@@ -441,7 +569,7 @@ function FavoritesEntry({ favorite, isDraggable, onPlay, onDragEnd }: FavoritesE
             optimisticResponse: {
                 toggleFavorite: null,
             },
-            refetchQueries: [FAVORITES_PAGE_QUERY],
+            refetchQueries: ["UserFavoritesPage"],
         },
     );
 
@@ -498,11 +626,15 @@ function FavoritesEntry({ favorite, isDraggable, onPlay, onDragEnd }: FavoritesE
                                 </MenuItem>
                             </>
                         ) : null}
-                        <MenuSeparator />
-                        <MenuItem onSelect={() => toggleFavorite()}>
-                            <Icon icon={faTrash} color="text-disabled" />
-                            <Text>Remove from Favorites</Text>
-                        </MenuItem>
+                        {canDelete ? (
+                            <>
+                                <MenuSeparator />
+                                <MenuItem onSelect={() => toggleFavorite()}>
+                                    <Icon icon={faTrash} color="text-disabled" />
+                                    <Text>Remove from Favorites</Text>
+                                </MenuItem>
+                            </>
+                        ) : null}
                     </MenuContent>
                 </Menu>
             }
@@ -535,16 +667,24 @@ function FavoritesEntry({ favorite, isDraggable, onPlay, onDragEnd }: FavoritesE
     return element;
 }
 
-export const getServerSideProps: GetServerSideProps<FavoritesPageProps, FavoritesPageParams> = async ({ req }) => {
+export const getServerSideProps: GetServerSideProps<FavoritesPageProps, FavoritesPageParams> = async ({
+    params,
+    req,
+}) => {
+    if (!params) {
+        return { notFound: true };
+    }
+
     const client = createApolloClient(req);
 
     const { data } = await client.query({
         query: FAVORITES_PAGE_QUERY,
+        variables: { name: params.username, pagination: { first: FAVORITE_PAGE_SIZE } },
     });
 
     const favorites = extractValidFavorites(data);
 
-    if (!favorites) {
+    if (!favorites || !data?.user) {
         return {
             notFound: true,
         };
@@ -553,13 +693,21 @@ export const getServerSideProps: GetServerSideProps<FavoritesPageProps, Favorite
     return {
         props: {
             ...getSharedPageProps(),
+            username: data.user.name,
             favorites: favorites,
+            favoritesCount: data.user.favoritesCount,
+            favoritesPageInfo: {
+                endCursor: data.user.favorites.pageInfo.endCursor ?? null,
+                hasNextPage: data.user.favorites.pageInfo.hasNextPage,
+            },
+            canUpdateFavorites: data.user.permissions?.canUpdateFavorites ?? false,
+            canDeleteFavorites: data.user.permissions?.canDeleteFavorites ?? false,
         },
     };
 };
 
 function extractValidFavorites(data: ResultOf<typeof FAVORITES_PAGE_QUERY> | null | undefined) {
-    const favorites = getFragmentData(FAVORITES_PAGE_FAVORITE, data?.me?.favorites);
+    const favorites = getFragmentData(FAVORITES_PAGE_FAVORITE, data?.user?.favorites.nodes);
 
     if (!favorites) {
         return null;

@@ -17,4 +17,5 @@ extensions:
           useTypeImports: true
           scalars:
             DateTime: string
+            Upload: File
           strictScalars: true

@@ -1,7 +1,6 @@
 import { useMutation, useQuery } from "@apollo/client/react";
 
 import { graphql } from "@/graphql/generated";
-import { FAVORITES_PAGE_QUERY } from "@/pages/profile/favorites";
 
 const FAVORITE_BUTTON_QUERY = graphql(`
     query FavoriteButton($entryId: Int!) {
@@ -75,7 +74,7 @@ export default function useFavorite(entryId: number) {
                           id: -1,
                       },
             },
-            refetchQueries: [FAVORITES_PAGE_QUERY],
+            refetchQueries: ["UserFavoritesPage"],
         },
     );
 

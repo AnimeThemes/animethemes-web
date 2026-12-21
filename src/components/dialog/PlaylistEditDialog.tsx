@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { FormEvent, ReactNode } from "react";
+import type { ReactNode, SubmitEvent } from "react";
 import styled from "styled-components";
 
 import { CombinedGraphQLErrors } from "@apollo/client";
@@ -116,7 +116,7 @@ function PlaylistEditForm({ playlist, onSuccess, onCancel }: PlaylistEditFormPro
         },
     );
 
-    async function submit(event: FormEvent) {
+    async function submit(event: SubmitEvent) {
         event.preventDefault();
 
         await mutate({

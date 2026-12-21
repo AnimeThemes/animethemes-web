@@ -7,6 +7,7 @@ import type { ParsedUrlQuery } from "querystring";
 
 import { Column, Row } from "@/components/box/Flex";
 import { FilterToggleButton } from "@/components/button/FilterToggleButton";
+import { ModeratorEditButton } from "@/components/button/ModeratorEditButton";
 import { AnimeSummaryCard } from "@/components/card/AnimeSummaryCard";
 import { SidebarContainer } from "@/components/container/SidebarContainer";
 import { MultiCoverImage } from "@/components/image/MultiCoverImage";
@@ -122,11 +123,14 @@ export default function SeriesDetailPage({ series: seriesFragment }: SeriesDetai
             <SEO title={series.title.romaji} />
             <Text variant="h1">{series.title.romaji}</Text>
             <SidebarContainer>
-                <StyledDesktopOnly>
-                    <MultiCoverImage
-                        items={anime.map((anime) => ({ ...extractImages(anime.imagesV2), name: anime.title.romaji }))}
-                    />
-                </StyledDesktopOnly>
+                <Column style={{ "--gap": "24px" }}>
+                    <StyledDesktopOnly>
+                        <MultiCoverImage
+                            items={anime.map((anime) => ({ ...extractImages(anime.imagesV2), name: anime.title.romaji }))}
+                        />
+                    </StyledDesktopOnly>
+                    <ModeratorEditButton href={`/series/${series.slug}/edit`} />
+                </Column>
                 <Column style={{ "--gap": "24px" }}>
                     <Row style={{ "--justify-content": "space-between", "--align-items": "center" }}>
                         <Text variant="h2">

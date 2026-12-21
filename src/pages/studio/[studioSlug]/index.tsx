@@ -7,6 +7,7 @@ import type { ParsedUrlQuery } from "querystring";
 
 import { Column, Row } from "@/components/box/Flex";
 import { FilterToggleButton } from "@/components/button/FilterToggleButton";
+import { ModeratorEditButton } from "@/components/button/ModeratorEditButton";
 import { AnimeSummaryCard } from "@/components/card/AnimeSummaryCard";
 import { SidebarContainer } from "@/components/container/SidebarContainer";
 import { DescriptionList } from "@/components/description-list/DescriptionList";
@@ -146,6 +147,7 @@ export default function StudioDetailPage({ studio: studioFragment }: StudioDetai
                     <StyledDesktopOnly>
                         <StudioCoverImage studio={studio} alt={`Logo of ${studio.name}`} />
                     </StyledDesktopOnly>
+                    <ModeratorEditButton href={`/studio/${studio.slug}/edit`} />
                     <DescriptionList>
                         {!!studio.resourcesV2.length && (
                             <DescriptionList.Item title="Links">

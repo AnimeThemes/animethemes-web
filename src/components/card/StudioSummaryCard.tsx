@@ -20,9 +20,10 @@ export const STUDIO_SUMMARY_CARD_STUDIO = graphql(`
 
 interface StudioSummaryCardProps {
     studio: FragmentType<typeof STUDIO_SUMMARY_CARD_STUDIO>;
+    linkToStudio?: boolean;
 }
 
-export function StudioSummaryCard({ studio: studioFragment }: StudioSummaryCardProps) {
+export function StudioSummaryCard({ studio: studioFragment, linkToStudio = true }: StudioSummaryCardProps) {
     const studio = getFragmentData(STUDIO_SUMMARY_CARD_STUDIO, studioFragment);
 
     const [backgroundColor, setBackgroundColor] = useState<Property.Background>();
@@ -30,6 +31,7 @@ export function StudioSummaryCard({ studio: studioFragment }: StudioSummaryCardP
     function handleLoad(event: SyntheticEvent<HTMLImageElement>) {
         const image = event.currentTarget;
         const color = extractBackgroundColor(image);
+
         if (color) {
             setBackgroundColor(color);
         }
@@ -40,8 +42,8 @@ export function StudioSummaryCard({ studio: studioFragment }: StudioSummaryCardP
             key={studio.slug}
             title={studio.name}
             description="Studio"
-            to={`/studio/${studio.slug}`}
-            image={extractImages(studio.imagesV2).largeCover}
+            to={linkToStudio ? `/studio/${studio.slug}` : undefined}
+            image={extractImages(studio.imagesV2 ?? []).largeCover}
             imageProps={{
                 $objectFit: "contain",
                 $backgroundColor: backgroundColor,

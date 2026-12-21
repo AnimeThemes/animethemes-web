@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import { useMutation, useQuery } from "@apollo/client/react";
 import {
+    faChevronDown,
     faCircleExclamation,
     faEllipsisVertical,
     faHeart,
@@ -27,6 +28,7 @@ import { PlaylistEditDialog } from "@/components/dialog/PlaylistEditDialog";
 import { PlaylistRemoveDialog } from "@/components/dialog/PlaylistRemoveDialog";
 import { RegisterDialog } from "@/components/dialog/RegisterDialog";
 import { UserInformationDialog } from "@/components/dialog/UserInformationDialog";
+import { SubmissionTypeFilter } from "@/components/filter/SubmissionTypeFilter";
 import { Icon } from "@/components/icon/Icon";
 import { ProfileImage } from "@/components/image/ProfileImage";
 import { Listbox, ListboxOption } from "@/components/listbox/Listbox";
@@ -34,10 +36,12 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/menu/Menu
 import { SearchFilter } from "@/components/search-filter/SearchFilter";
 import { SearchFilterGroup } from "@/components/search-filter/SearchFilterGroup";
 import { SEO } from "@/components/seo/SEO";
+import { SubmissionTable } from "@/components/table/SubmissionTable";
 import { Text } from "@/components/text/Text";
 import { Busy } from "@/components/utils/Busy";
 import createApolloClient from "@/graphql/createApolloClient";
 import { type FragmentType, getFragmentData, graphql } from "@/graphql/generated";
+import type { SubmissionType } from "@/graphql/generated/graphql";
 import useAuth from "@/hooks/useAuth";
 import useSetting from "@/hooks/useSetting";
 import theme from "@/theme";
@@ -56,6 +60,69 @@ const StyledProfileGrid = styled.div`
         --columns: 1;
     }
 `;
+
+const PROFILE_SUBMISSIONS_QUERY = graphql(`
+    query ProfileSubmissions($type: SubmissionType) {
+        me {
+            id
+            submissions(pagination: { first: 3 }, type: $type, sort: [CREATED_AT_DESC]) {
+                nodes {
+                    id
+                    ...SubmissionSummaryCardSubmission
+                }
+            }
+        }
+    }
+`);
+
+function ProfileSubmissions({ username }: { username: string }) {
+    const [type, setType] = useState<SubmissionType | null>(null);
+    const { data, loading, error } = useQuery(PROFILE_SUBMISSIONS_QUERY, {
+        variables: { type },
+        fetchPolicy: "no-cache",
+    });
+    const submissions = data?.me?.submissions.nodes ?? [];
+
+    let content;
+    if (loading && !data) {
+        content = <Text role="status">Loading submissions…</Text>;
+    } else if (error) {
+        content = (
+            <Text role="alert" color="text-warning">
+                {error.message}
+            </Text>
+        );
+    } else if (submissions.length) {
+        content = <SubmissionTable submissions={submissions} type={type} hideModerator />;
+    } else {
+        content = <Text color="text-muted">You have not sent any submissions yet.</Text>;
+    }
+
+    return (
+        <Column style={{ "--gap": "24px", marginTop: 48 }}>
+            <Row $wrap style={{ "--justify-content": "space-between", "--align-items": "center", "--gap": "16px" }}>
+                <Text variant="h2">Submissions</Text>
+                <SubmissionTypeFilter value={type} onChange={setType} />
+            </Row>
+            <Column style={{ "--gap": "12px" }}>
+                {content}
+                <ViewAllLink href={`/user/${encodeURIComponent(username)}/submissions`} title="View all submissions" />
+            </Column>
+        </Column>
+    );
+}
+
+function ViewAllLink({ href, title }: { href: string; title: string }) {
+    return (
+        <Row style={{ "--justify-content": "center" }}>
+            <Button asChild variant="silent" isCircle title={title}>
+                <Link href={href}>
+                    <Icon icon={faChevronDown} />
+                </Link>
+            </Button>
+        </Row>
+    );
+}
 
 const StyledHeader = styled.div`
     display: flex;
@@ -151,7 +218,7 @@ export const PROFILE_PAGE_ME = graphql(`
             priority
             default
         }
-        playlists(pagination: { first: 1000 }, sort: [CREATED_AT_DESC]) {
+        playlists(pagination: { first: 3 }, sort: [UPDATED_AT_DESC]) {
             nodes {
                 ...PlaylistSummaryCardPlaylist
                 ...PlaylistEditDialogPlaylist
@@ -180,6 +247,7 @@ interface ProfilePageProps extends SharedPageProps {
 }
 
 export default function ProfilePage({ me: meFragment }: ProfilePageProps) {
+    const { permissions } = useAuth();
     const { data } = useQuery(PROFILE_PAGE);
 
     const me = getFragmentData(PROFILE_PAGE_ME, data ? data?.me : meFragment);
@@ -199,9 +267,7 @@ export default function ProfilePage({ me: meFragment }: ProfilePageProps) {
     const [featuredThemePreview, setFeaturedThemePreview] = useSetting(FeaturedThemePreview);
     const [colorTheme, setColorTheme] = useSetting(ColorTheme);
 
-    const roles = (me?.roles ?? [])
-        .filter((role) => !role.default)
-        .sort((a, b) => b.priority - a.priority);
+    const roles = (me?.roles ?? []).filter((role) => !role.default).sort((a, b) => b.priority - a.priority);
     const highlightColor = roles[0]?.color ?? "";
 
     const [currentTime, setCurrentTime] = useState<number>(() => Date.now());
@@ -234,6 +300,13 @@ export default function ProfilePage({ me: meFragment }: ProfilePageProps) {
                         </Column>
                         <LogoutButton />
                     </StyledHeaderTop>
+                    {permissions?.isModerator && (
+                        <Row style={{ "--justify-content": "flex-end" }}>
+                            <Button asChild variant="primary">
+                                <Link href="/submissions">Review submissions</Link>
+                            </Button>
+                        </Row>
+                    )}
                     {!me.emailVerifiedAt ? (
                         <Card $color="text-warning">
                             <Column style={{ "--gap": "8px" }}>
@@ -278,12 +351,16 @@ export default function ProfilePage({ me: meFragment }: ProfilePageProps) {
                             </StyledHeader>
                             <Column style={{ "--gap": "16px" }}>
                                 <SummaryCard>
-                                    <Link href="/profile/favorites">
+                                    <Link href={`/user/${encodeURIComponent(me.name)}/favorites`}>
                                         <SummaryCard.IconCover icon={faHeart} />
                                     </Link>
                                     <SummaryCard.Body>
                                         <SummaryCard.Title>
-                                            <Text as={Link} href="/profile/favorites" link>
+                                            <Text
+                                                as={Link}
+                                                href={`/user/${encodeURIComponent(me.name)}/favorites`}
+                                                link
+                                            >
                                                 Your Favorites
                                             </Text>
                                         </SummaryCard.Title>
@@ -331,6 +408,10 @@ export default function ProfilePage({ me: meFragment }: ProfilePageProps) {
                                           />
                                       ))
                                     : null}
+                                <ViewAllLink
+                                    href={`/user/${encodeURIComponent(me.name)}/playlists`}
+                                    title="View all playlists"
+                                />
                             </Column>
                         </Column>
                     ) : null}
@@ -390,6 +471,7 @@ export default function ProfilePage({ me: meFragment }: ProfilePageProps) {
                     )}
                 </Column>
             </StyledProfileGrid>
+            {me ? <ProfileSubmissions username={me.name} /> : null}
         </>
     );
 }

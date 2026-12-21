@@ -7,6 +7,8 @@ import type { MDXRemoteSerializeResult } from "next-mdx-remote";
 import type { ParsedUrlQuery } from "querystring";
 
 import { Column } from "@/components/box/Flex";
+import { Button } from "@/components/button/Button";
+import { AnimeModNotesCard } from "@/components/card/AnimeModNotesCard";
 import { Card } from "@/components/card/Card";
 import { SidebarContainer } from "@/components/container/SidebarContainer";
 import { DescriptionList } from "@/components/description-list/DescriptionList";
@@ -136,21 +138,24 @@ export default function AnimeDetailPage({ anime: animeFragment, synopsisMarkdown
                         largeCover={largeCover}
                         alt={`Cover image of ${anime.title.romaji}`}
                     />
+                    <Button asChild>
+                        <Link href={`/anime/${anime.slug}/edit`}>Edit</Link>
+                    </Button>
                     <DescriptionList>
-                        {anime.title.english &&
+                        {anime.title.english && (
                             <DescriptionList.Item title="English Title">
                                 <StyledList>
                                     <Text>{anime.title.english}</Text>
                                 </StyledList>
                             </DescriptionList.Item>
-                        }
-                        {anime.title.native &&
+                        )}
+                        {anime.title.native && (
                             <DescriptionList.Item title="Native Title">
                                 <StyledList>
                                     <Text>{anime.title.native}</Text>
                                 </StyledList>
                             </DescriptionList.Item>
-                        }
+                        )}
                         {anime.synonyms.length > 0 && (
                             <DescriptionList.Item title="Alternative Titles">
                                 <StyledList>
@@ -223,6 +228,7 @@ export default function AnimeDetailPage({ anime: animeFragment, synopsisMarkdown
                             </Card>
                         </>
                     )}
+                    <AnimeModNotesCard slug={anime.slug} />
                     <Text variant="h2">
                         Themes
                         <Text color="text-disabled"> ({anime.themes.length || 0})</Text>

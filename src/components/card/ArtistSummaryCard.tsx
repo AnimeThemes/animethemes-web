@@ -19,12 +19,13 @@ type ArtistSummaryCardProps = {
     artist: FragmentType<typeof ARTIST_SUMMARY_CARD_ARTIST>;
     as?: string | null;
     roles?: Array<string>;
+    linkToArtist?: boolean;
 };
 
-export function ArtistSummaryCard({ artist: artistFragment, as, roles }: ArtistSummaryCardProps) {
+export function ArtistSummaryCard({ artist: artistFragment, as, roles, linkToArtist = true }: ArtistSummaryCardProps) {
     const artist = getFragmentData(ARTIST_SUMMARY_CARD_ARTIST, artistFragment);
 
-    const { smallCover } = extractImages(artist.imagesV2);
+    const { smallCover } = extractImages(artist.imagesV2 ?? []);
 
     const description = (
         <SummaryCard.Description>
@@ -32,9 +33,8 @@ export function ArtistSummaryCard({ artist: artistFragment, as, roles }: ArtistS
                 {!roles?.length
                     ? "Artist"
                     : roles.length > 1
-                        ? `${roles.slice(0, -1).join(", ")} & ${roles.at(-1)}`
-                        : roles[0]
-                }
+                      ? `${roles.slice(0, -1).join(", ")} & ${roles.at(-1)}`
+                      : roles[0]}
             </span>
             {!!as && <span>As {as}</span>}
         </SummaryCard.Description>
@@ -45,7 +45,7 @@ export function ArtistSummaryCard({ artist: artistFragment, as, roles }: ArtistS
             title={artist.name.main}
             description={description}
             image={smallCover}
-            to={`/artist/${artist.slug}`}
+            to={linkToArtist ? `/artist/${artist.slug}` : undefined}
         />
     );
 }
