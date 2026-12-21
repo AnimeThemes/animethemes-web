@@ -58,10 +58,8 @@ export const VIDEO_PLAYER_ENTRY = graphql(`
                 title {
                     romaji
                 }
-                images {
-                    nodes {
-                        ...extractImagesImage
-                    }
+                imagesV2 {
+                    ...extractImagesImage
                 }
             }
             song {
@@ -151,7 +149,7 @@ export function VideoPlayer({ watchListItem, background, children, overlay, ...p
     const router = useRouter();
     const [globalVolume, setGlobalVolume] = useSetting(GlobalVolume);
     const [muted, setMuted] = useSetting(Muted);
-    const { smallCover, largeCover } = extractImages(anime.images.nodes);
+    const { smallCover, largeCover } = extractImages(anime.imagesV2);
     const [audioMode, setAudioMode] = useSetting(AudioMode, { storageSync: false });
     const [addToHistory] = useMutation(
         graphql(`

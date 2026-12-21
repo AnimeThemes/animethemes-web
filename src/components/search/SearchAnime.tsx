@@ -76,11 +76,21 @@ export function SearchAnime({ searchQuery }: SearchAnimeProps) {
     const results = (result.data ?? result.previousData)?.search.anime;
 
     function loadMore() {
-        if (!results) {
-            return;
-        }
-
-        void result.fetchMore({ variables: { page: getNextPage(results.pageInfo) } });
+        if (!results) return;
+    
+        void result.fetchMore({
+            variables: { page: getNextPage(results.pageInfo) },
+            updateQuery: (prev, { fetchMoreResult: next }) => ({
+                ...next,
+                search: {
+                    ...next.search,
+                    anime: {
+                        ...next.search.anime,
+                        data: prev.search.anime.data.concat(next.search.anime.data)
+                    }
+                }
+            })
+        });
     }
 
     if (!searchQuery && filter.sortBy === null) {

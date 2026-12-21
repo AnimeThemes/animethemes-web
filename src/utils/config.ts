@@ -5,6 +5,7 @@ import { error, warn } from "@/utils/log";
 // Server-side
 
 const SERVER_GRAPHQL_URL = process.env.GRAPHQL_URL;
+const API_TOKEN = process.env.API_TOKEN;
 
 const ANALYZE = !!process.env.ANALYZE;
 const MINIMAL_BUILD = !!process.env.MINIMAL_BUILD;
@@ -48,6 +49,7 @@ function validateConfig() {
 
 export {
     ANALYZE,
+    API_TOKEN,
     AUDIO_URL,
     BASE_PATH,
     CLIENT_GRAPHQL_URL,

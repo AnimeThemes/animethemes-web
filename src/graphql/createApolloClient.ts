@@ -3,7 +3,7 @@ import { ErrorLink } from "@apollo/client/link/error";
 import { print } from "@apollo/client/utilities";
 import type { IncomingMessage } from "node:http";
 
-import { SERVER_GRAPHQL_URL } from "@/utils/config";
+import { API_TOKEN, SERVER_GRAPHQL_URL } from "@/utils/config";
 import { info } from "@/utils/log";
 
 let totalOperations = 0;
@@ -36,9 +36,14 @@ const createApolloClient = (req?: IncomingMessage) => {
             errorLink,
             new HttpLink({
                 uri: SERVER_GRAPHQL_URL,
-                headers: req && {
-                    referer: req.headers.referer ?? "",
-                    cookie: req.headers.cookie ?? "",
+                headers: {
+                    ...(req && {
+                        referer: req.headers.referer ?? "",
+                        cookie: req.headers.cookie ?? "",
+                    }),
+                    ...(API_TOKEN && {
+                        "x-api-token": API_TOKEN,
+                    }),
                 },
             }),
         ]),

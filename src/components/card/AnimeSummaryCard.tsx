@@ -79,10 +79,8 @@ export const ANIME_SUMMARY_CARD_ANIME = graphql(`
                 slug
             }
         }
-        images {
-            nodes {
-                ...extractImagesImage
-            }
+        imagesV2 {
+            ...extractImagesImage
         }
     }
 `);
@@ -109,7 +107,7 @@ interface AnimeSummaryCardProps {
 export function AnimeSummaryCard({ anime: animeFragment, expandable, ...props }: AnimeSummaryCardProps) {
     const anime = getFragmentData(ANIME_SUMMARY_CARD_ANIME, animeFragment);
     const [isExpanded, toggleExpanded] = useToggle();
-    const { smallCover } = extractImages(anime.images.nodes);
+    const { smallCover } = extractImages(anime.imagesV2);
     const isMobile = useMediaQuery(`(max-width: ${theme.breakpoints.mobileMax})`);
 
     const animeLink = `/anime/${anime.slug}`;

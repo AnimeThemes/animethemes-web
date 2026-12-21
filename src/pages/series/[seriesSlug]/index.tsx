@@ -24,6 +24,7 @@ import { readCache, writeCache } from "@/utils/buildCache";
 import collect from "@/utils/collect";
 import { ANIME_A_Z, ANIME_NEW_OLD, ANIME_OLD_NEW, ANIME_Z_A, getComparator } from "@/utils/comparators";
 import { PAGINATION_PAGE_SIZE } from "@/utils/config";
+import extractImages from "@/utils/extractImages";
 import fetchStaticPaths from "@/utils/fetchStaticPaths";
 import getSharedPageProps from "@/utils/getSharedPageProps";
 
@@ -125,7 +126,7 @@ export default function SeriesDetailPage({ series: seriesFragment }: SeriesDetai
                 <Column style={{ "--gap": "24px" }}>
                     <StyledDesktopOnly>
                         <MultiCoverImage
-                            items={anime.map((anime) => ({ images: anime.imagesV2, name: anime.title.romaji }))}
+                            items={anime.map((anime) => ({ ...extractImages(anime.imagesV2), name: anime.title.romaji }))}
                         />
                     </StyledDesktopOnly>
                     <ModeratorEditButton href={`/series/${series.slug}/edit`} />

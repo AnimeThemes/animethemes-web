@@ -66,11 +66,21 @@ export function SearchSeries({ searchQuery }: SearchSeriesProps) {
     const results = (result.data ?? result.previousData)?.search.series;
 
     function loadMore() {
-        if (!results) {
-            return;
-        }
-
-        void result.fetchMore({ variables: { page: getNextPage(results.pageInfo) } });
+        if (!results) return;
+    
+        void result.fetchMore({
+            variables: { page: getNextPage(results.pageInfo) },
+            updateQuery: (prev, { fetchMoreResult: next }) => ({
+                ...next,
+                search: {
+                    ...next.search,
+                    series: {
+                        ...next.search.series,
+                        data: prev.search.series.data.concat(next.search.series.data)
+                    }
+                }
+            })
+        });
     }
 
     if (!searchQuery && filter.sortBy === null) {

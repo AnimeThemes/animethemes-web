@@ -58,11 +58,21 @@ export function SearchPlaylist({ searchQuery }: SearchPlaylistProps) {
     const results = (result.data ?? result.previousData)?.search.playlists;
 
     function loadMore() {
-        if (!results) {
-            return;
-        }
-
-        void result.fetchMore({ variables: { page: getNextPage(results.pageInfo) } });
+        if (!results) return;
+    
+        void result.fetchMore({
+            variables: { page: getNextPage(results.pageInfo) },
+            updateQuery: (prev, { fetchMoreResult: next }) => ({
+                ...next,
+                search: {
+                    ...next.search,
+                    playlists: {
+                        ...next.search.playlists,
+                        data: prev.search.playlists.data.concat(next.search.playlists.data)
+                    }
+                }
+            })
+        });
     }
 
     if (!searchQuery && filter.sortBy === null) {

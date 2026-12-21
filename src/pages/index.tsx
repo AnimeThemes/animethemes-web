@@ -146,7 +146,7 @@ export default function HomePage({ featuredTheme: featuredThemeFragment, announc
                     </Link>
                 </BigButton>
                 <BigButton asChild>
-                    <Link href="/wiki">
+                    <Link href="https://api-docs.animethemes.moe/wiki/">
                         <BigIcon icon={faBookOpen} />
                         <Text>Wiki</Text>
                         <Icon icon={faArrowRight} color="text-primary" />

@@ -134,10 +134,8 @@ export const VIDEO_PAGE_ANIME = graphql(`
                 }
             }
         }
-        images {
-            nodes {
-                ...extractImagesImage
-            }
+        imagesV2 {
+            ...extractImagesImage
         }
         series {
             nodes {
@@ -224,7 +222,7 @@ export default function VideoPage({
 
     const songTitle = theme.song?.title.romaji || "T.B.A.";
 
-    const { largeCover } = extractImages(anime.images.nodes);
+    const { largeCover } = extractImages(anime.imagesV2);
     const {
         watchList,
         currentWatchListItem,

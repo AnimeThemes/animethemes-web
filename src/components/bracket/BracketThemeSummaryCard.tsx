@@ -50,10 +50,8 @@ export const BRACKET_THEME_SUMMARY_CARD_THEME = graphql(`
             title {
                 romaji
             }
-            images {
-                nodes {
-                    ...extractImagesImage
-                }
+            imagesV2 {
+                ...extractImagesImage
             }
         }
         song {
@@ -102,7 +100,7 @@ export function BracketThemeSummaryCard({
     ...props
 }: BracketThemeSummaryCardProps) {
     const theme = getFragmentData(BRACKET_THEME_SUMMARY_CARD_THEME, character.theme);
-    const { smallCover } = extractImages(theme?.anime.images.nodes ?? []);
+    const { smallCover } = extractImages(theme?.anime.imagesV2 ?? []);
 
     let to;
     let description: ReactNode = character.source;
