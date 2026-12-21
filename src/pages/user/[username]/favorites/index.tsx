@@ -208,7 +208,11 @@ export default function FavoritesPage({
         notifyOnNetworkStatusChange: true,
     });
 
-    const favorites = (data ? extractValidFavorites(data.user?.favorites.nodes) : null) ?? favoriteFragments;
+    const favoriteNodes = data?.user?.favorites.nodes;
+    const favorites = useMemo(
+        () => (favoriteNodes ? extractValidFavorites(favoriteNodes) : null) ?? favoriteFragments,
+        [favoriteNodes, favoriteFragments],
+    );
     const favoritesPageInfo = data?.user?.favorites.pageInfo ?? initialFavoritesPageInfo;
     const favoritesCount = data?.user?.favoritesCount ?? initialFavoritesCount;
     const canReorder = data?.user?.permissions?.canUpdateFavorites ?? initialCanUpdate;
