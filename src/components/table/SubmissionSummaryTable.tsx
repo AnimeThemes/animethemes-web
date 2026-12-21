@@ -1,13 +1,12 @@
-import styled from "styled-components";
-
 import { useQuery } from "@apollo/client/react";
 
 import { Column } from "@/components/box/Flex";
 import { Table, TableBody, TableCell, TableHead, TableHeadCell, TableRow } from "@/components/table/Table";
+import { MultilineText } from "@/components/text/MultilineText";
 import { Text } from "@/components/text/Text";
 import { graphql } from "@/graphql/generated";
 
-const submissionDetailsQuery = graphql(`
+const SUBMISSION_DETAILS_QUERY = graphql(`
     query SubmissionListDetails($id: Int!) {
         submission(id: $id) {
             id
@@ -46,13 +45,8 @@ const submissionDetailsQuery = graphql(`
     }
 `);
 
-const DetailText = styled.div`
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-`;
-
 export function SubmissionSummaryTable({ id }: { id: number }) {
-    const { data, loading, error } = useQuery(submissionDetailsQuery, {
+    const { data, loading, error } = useQuery(SUBMISSION_DETAILS_QUERY, {
         variables: { id },
         fetchPolicy: "no-cache",
     });
@@ -97,23 +91,23 @@ export function SubmissionSummaryTable({ id }: { id: number }) {
         <>
             <Column style={{ "--gap": "8px" }}>
                 <Text variant="h2">Sources</Text>
-                <DetailText>
+                <MultilineText>
                     {submission.sources || (
                         <Text color="text-muted" style={{ fontStyle: "italic" }}>
                             No sources provided.
                         </Text>
                     )}
-                </DetailText>
+                </MultilineText>
             </Column>
             <Column style={{ "--gap": "8px" }}>
                 <Text variant="h2">Moderator notes</Text>
-                <DetailText>
+                <MultilineText>
                     {submission.moderatorNotes || (
                         <Text color="text-muted" style={{ fontStyle: "italic" }}>
                             No moderator notes.
                         </Text>
                     )}
-                </DetailText>
+                </MultilineText>
             </Column>
             <Table style={{ "--columns": "1fr 1fr" }}>
                 <TableHead>

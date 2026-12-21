@@ -12,7 +12,7 @@ import { DescriptionList } from "@/components/description-list/DescriptionList";
 import { MultiCoverImage } from "@/components/image/MultiCoverImage";
 import { SEO } from "@/components/seo/SEO";
 import { Text } from "@/components/text/Text";
-import { InfiniteListFooter } from "@/components/user/InfiniteListFooter";
+import { InfiniteListFooter } from "@/components/utils/InfiniteListFooter";
 import { graphql } from "@/graphql/generated";
 import useInfiniteScroll from "@/hooks/useInfiniteScroll";
 import theme from "@/theme";

@@ -7,12 +7,12 @@ import type { ParsedUrlQuery } from "querystring";
 
 import { Column, Row } from "@/components/box/Flex";
 import { FilterToggleButton } from "@/components/button/FilterToggleButton";
+import { ModeratorEditButton } from "@/components/button/ModeratorEditButton";
 import { AnimeSummaryCard } from "@/components/card/AnimeSummaryCard";
 import { SidebarContainer } from "@/components/container/SidebarContainer";
 import { DescriptionList } from "@/components/description-list/DescriptionList";
 import { ExternalLink } from "@/components/external-link/ExternalLink";
 import { StudioCoverImage } from "@/components/image/StudioCoverImage";
-import { ModeratorEditButton } from "@/components/moderation/ModeratorEditButton";
 import { SearchFilterGroup } from "@/components/search-filter/SearchFilterGroup";
 import { SearchFilterSortBy } from "@/components/search-filter/SearchFilterSortBy";
 import { SEO } from "@/components/seo/SEO";

@@ -12,11 +12,7 @@ interface DatalistProps extends ComponentProps<typeof Input> {
     options: Array<string>;
 }
 
-export function Datalist({
-    options,
-    inputProps,
-    ...props
-}: DatalistProps) {
+export function Datalist({ options, inputProps, ...props }: DatalistProps) {
     const id = useId();
 
     return (

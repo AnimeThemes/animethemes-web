@@ -1,5 +1,4 @@
 import { useState } from "react";
-import styled from "styled-components";
 import { useRouter } from "next/router";
 
 import { NetworkStatus } from "@apollo/client";
@@ -7,11 +6,11 @@ import { useQuery } from "@apollo/client/react";
 
 import { Column, Row } from "@/components/box/Flex";
 import { Card } from "@/components/card/Card";
-import { SubmissionSummaryCard, SubmissionSummaryHeader } from "@/components/card/SubmissionSummaryCard";
+import { SubmissionTypeFilter } from "@/components/filter/SubmissionTypeFilter";
 import { SEO } from "@/components/seo/SEO";
-import { SubmissionTypeFilter } from "@/components/submission/SubmissionTypeFilter";
+import { SubmissionTable } from "@/components/table/SubmissionTable";
 import { Text } from "@/components/text/Text";
-import { InfiniteListFooter } from "@/components/user/InfiniteListFooter";
+import { InfiniteListFooter } from "@/components/utils/InfiniteListFooter";
 import { graphql } from "@/graphql/generated";
 import type { SubmissionType } from "@/graphql/generated/graphql";
 import useInfiniteScroll from "@/hooks/useInfiniteScroll";
@@ -36,16 +35,6 @@ const USER_SUBMISSIONS_PAGE_QUERY = graphql(`
         }
     }
 `);
-
-const SubmissionTableViewport = styled.div`
-    min-width: 0;
-    overflow-x: auto;
-`;
-
-const SubmissionTable = styled(Column)`
-    --gap: 12px;
-    min-width: 52rem;
-`;
 
 export default function UserSubmissionsPage() {
     const router = useRouter();
@@ -109,16 +98,7 @@ function UserSubmissionResults({ username, type }: { username: string; type: Sub
     } else if (!data?.user) {
         content = <Text>This user does not exist.</Text>;
     } else if (submissions?.nodes.length) {
-        content = (
-            <SubmissionTableViewport>
-                <SubmissionTable>
-                    <SubmissionSummaryHeader hideModerator type={type ?? undefined} />
-                    {submissions.nodes.map((submission) => (
-                        <SubmissionSummaryCard key={submission.id} submission={submission} hideModerator />
-                    ))}
-                </SubmissionTable>
-            </SubmissionTableViewport>
-        );
+        content = <SubmissionTable submissions={submissions.nodes} type={type} hideModerator />;
     } else {
         content = (
             <Card>

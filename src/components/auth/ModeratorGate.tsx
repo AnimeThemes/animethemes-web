@@ -13,8 +13,8 @@ export function ModeratorGate({ children }: ModeratorGateProps) {
 
     if (isLoading) {
         return <Text role="status">Loading…</Text>;
-    } 
-    
+    }
+
     if (!me) {
         return <LoginGate />;
     }

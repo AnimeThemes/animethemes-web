@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
+import { getErrorMessage } from "@/utils/errorHandling";
+
 interface InfiniteScrollOptions {
     cursor: string | null | undefined;
     enabled: boolean;
@@ -26,7 +28,7 @@ export default function useInfiniteScroll({ cursor, enabled, loadMore }: Infinit
 
                 requestedCursor.current = cursor;
                 loadMoreLatest.current(cursor).catch((error: unknown) => {
-                    setPaginationError(error instanceof Error ? error.message : "Unable to load more.");
+                    setPaginationError(getErrorMessage(error, "Unable to load more."));
                 });
             },
             { rootMargin: "200px" },

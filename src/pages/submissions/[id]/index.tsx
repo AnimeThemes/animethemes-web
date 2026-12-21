@@ -9,20 +9,26 @@ import { faArrowLeft } from "@fortawesome/free-solid-svg-icons";
 import { LoginGate } from "@/components/auth/LoginGate";
 import { Column, Row } from "@/components/box/Flex";
 import { Card } from "@/components/card/Card";
+import { SubmissionModerationDetails } from "@/components/description-list/SubmissionModerationDetails";
+import { ReviewContentEditor } from "@/components/editor/ReviewContentEditor";
+import { SubmissionImageEditor } from "@/components/editor/SubmissionImageEditor";
+import { SubmissionModerationForm } from "@/components/form/SubmissionModerationForm";
 import { Icon } from "@/components/icon/Icon";
 import { SEO } from "@/components/seo/SEO";
-import { ReviewContentEditor } from "@/components/submission/ReviewContentEditor";
-import { SubmissionImageReview } from "@/components/submission/SubmissionImageReview";
-import { SubmissionModerationDetails } from "@/components/submission/SubmissionModerationDetails";
-import { SubmissionModerationForm } from "@/components/submission/SubmissionModerationForm";
 import { SubmissionStatusBadge } from "@/components/tag/SubmissionStatusBadge";
 import { MultilineText } from "@/components/text/MultilineText";
 import { Text } from "@/components/text/Text";
 import { graphql } from "@/graphql/generated";
 import useAuth from "@/hooks/useAuth";
-import { buildReviewTree, keepAnimeIndependentProgress, type ReviewProgress } from "@/utils/reviewTree";
+import {
+    buildSubmissionReview,
+    getSubmissionTitle,
+    keepAnimeIndependentProgress,
+    type ReviewProgress,
+    type ReviewValues,
+} from "@/utils/submissionReview";
 
-const submissionReviewQuery = graphql(`
+const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
     query SubmissionReview($id: Int!) {
         submission(id: $id) {
             id
@@ -578,7 +584,7 @@ const submissionReviewQuery = graphql(`
     }
 `);
 
-const ReviewLayout = styled.div`
+const StyledReviewLayout = styled.div`
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
     align-items: start;
@@ -589,7 +595,7 @@ const ReviewLayout = styled.div`
     }
 `;
 
-const ModerationPanel = styled(Card)`
+const StyledModerationPanel = styled(Card)`
     position: sticky;
     top: 24px;
 
@@ -626,14 +632,16 @@ export default function SubmissionReviewPage() {
 }
 
 function SubmissionReview({ id, canModerate }: { id: number; canModerate: boolean }) {
-    // Records saved during this review. Unlocks records that depend on them.
     const [progress, setProgress] = useState<ReviewProgress>({});
-    const { data, loading, error, refetch } = useQuery(submissionReviewQuery, {
+    const { data, loading, error, refetch } = useQuery(SUBMISSION_REVIEW_PAGE_QUERY, {
         variables: { id },
         fetchPolicy: "no-cache",
     });
 
-    if (loading && !data) return <Text role="status">Loading submission…</Text>;
+    if (loading && !data) {
+        return <Text role="status">Loading submission…</Text>;
+    }
+
     if (error && !data) {
         return (
             <Text role="alert" color="text-warning">
@@ -641,24 +649,35 @@ function SubmissionReview({ id, canModerate }: { id: number; canModerate: boolea
             </Text>
         );
     }
-    if (!data?.submission) return <Text role="alert">Submission not found.</Text>;
+
+    if (!data?.submission) {
+        return <Text role="alert">Submission not found.</Text>;
+    }
 
     const submission = data.submission;
     const isArtist = submission.type === "ARTIST";
     const readOnly = !canModerate || submission.status !== "PENDING";
-    const tree = buildReviewTree(submission, readOnly ? {} : progress);
-    const title = isArtist
-        ? submission.artistSubmission?.name.main || submission.artist?.name.main || "Unnamed artist"
-        : submission.animeSubmission?.title.romaji || submission.anime?.title.romaji || "Untitled anime";
+    const plan = buildSubmissionReview(submission, readOnly ? {} : progress);
 
     async function fetchLatest() {
         return (await refetch()).data?.submission;
     }
 
     async function ensureEditable() {
-        if (readOnly) throw new Error("This submission is read-only.");
+        if (readOnly) {
+            throw new Error("This submission is read-only.");
+        }
+
         const latest = await fetchLatest();
-        if (latest?.status !== "PENDING") throw new Error("Only pending submissions can be edited.");
+
+        if (latest?.status !== "PENDING") {
+            throw new Error("Only pending submissions can be edited.");
+        }
+    }
+
+    async function handleRecordSaved(key: string, id: number, values: ReviewValues) {
+        setProgress((previous) => ({ ...previous, [key]: { id, values } }));
+        await refetch();
     }
 
     async function handleModerationSaved() {
@@ -666,8 +685,12 @@ function SubmissionReview({ id, canModerate }: { id: number; canModerate: boolea
 
         if (saved && saved.status !== "PENDING") {
             setProgress({});
-        } else if (!isArtist && saved?.anime && tree.publishedId !== undefined && saved.anime.id !== tree.publishedId) {
-            // The submission now points to another anime: drop progress tied to the old one.
+        } else if (
+            !isArtist &&
+            saved?.anime &&
+            plan.root.publishedId !== undefined &&
+            saved.anime.id !== plan.root.publishedId
+        ) {
             setProgress((previous) => keepAnimeIndependentProgress(submission, previous));
         }
 
@@ -681,7 +704,7 @@ function SubmissionReview({ id, canModerate }: { id: number; canModerate: boolea
             </Text>
             <Row $wrap style={{ "--align-items": "center", "--justify-content": "space-between", "--gap": "16px" }}>
                 <Column style={{ "--gap": "6px" }}>
-                    <Text variant="h1">{title}</Text>
+                    <Text variant="h1">{getSubmissionTitle(submission)}</Text>
                     <Text color="text-muted">
                         {isArtist ? "Artist" : "Anime"} · {submission.anime || submission.artist ? "Edit" : "New"} ·
                         Submission #{submission.id} by {submission.submitter?.name || "Unknown"}
@@ -689,7 +712,7 @@ function SubmissionReview({ id, canModerate }: { id: number; canModerate: boolea
                 </Column>
                 <SubmissionStatusBadge status={submission.status} />
             </Row>
-            <ReviewLayout>
+            <StyledReviewLayout>
                 <Column style={{ "--gap": "28px" }}>
                     <Card>
                         <Column style={{ "--gap": "12px" }}>
@@ -700,7 +723,13 @@ function SubmissionReview({ id, canModerate }: { id: number; canModerate: boolea
                         </Column>
                     </Card>
                     <ReviewContentEditor
-                        extraStages={
+                        key={`${submission.anime?.id ?? "new"}:${readOnly}`}
+                        plan={plan}
+                        readOnly={readOnly}
+                        progress={readOnly ? undefined : progress}
+                        onBeforeSave={ensureEditable}
+                        onSaved={handleRecordSaved}
+                        extraSections={
                             submission.images.length
                                 ? [
                                       {
@@ -708,10 +737,10 @@ function SubmissionReview({ id, canModerate }: { id: number; canModerate: boolea
                                           label: "Images",
                                           count: submission.images.length,
                                           content: (
-                                              <SubmissionImageReview
+                                              <SubmissionImageEditor
                                                   submission={submission}
                                                   progress={progress}
-                                                  animeId={tree.publishedId}
+                                                  animeId={isArtist ? undefined : plan.root.publishedId}
                                                   readOnly={readOnly}
                                                   onPublished={refetch}
                                               />
@@ -720,18 +749,9 @@ function SubmissionReview({ id, canModerate }: { id: number; canModerate: boolea
                                   ]
                                 : []
                         }
-                        key={`${submission.anime?.id ?? "new"}:${readOnly}`}
-                        node={tree}
-                        readOnly={readOnly}
-                        progress={readOnly ? undefined : progress}
-                        onBeforeSave={ensureEditable}
-                        onSaved={async (key, id, values) => {
-                            setProgress((previous) => ({ ...previous, [key]: { id, values } }));
-                            await refetch();
-                        }}
                     />
                 </Column>
-                <ModerationPanel>
+                <StyledModerationPanel>
                     {readOnly ? (
                         <SubmissionModerationDetails submission={submission} />
                     ) : (
@@ -741,8 +761,8 @@ function SubmissionReview({ id, canModerate }: { id: number; canModerate: boolea
                             onSaved={handleModerationSaved}
                         />
                     )}
-                </ModerationPanel>
-            </ReviewLayout>
+                </StyledModerationPanel>
+            </StyledReviewLayout>
         </Column>
     );
 }

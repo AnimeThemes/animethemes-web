@@ -8,6 +8,7 @@ import type { ParsedUrlQuery } from "querystring";
 
 import { Column } from "@/components/box/Flex";
 import { Button } from "@/components/button/Button";
+import { AnimeModNotesCard } from "@/components/card/AnimeModNotesCard";
 import { Card } from "@/components/card/Card";
 import { SidebarContainer } from "@/components/container/SidebarContainer";
 import { DescriptionList } from "@/components/description-list/DescriptionList";
@@ -15,7 +16,6 @@ import { ExternalLink } from "@/components/external-link/ExternalLink";
 import { AnimeThemeFilter } from "@/components/filter/AnimeThemeFilter";
 import { CoverImage } from "@/components/image/CoverImage";
 import { Markdown } from "@/components/markdown/Markdown";
-import { AnimeModNotes } from "@/components/moderation/AnimeModNotes";
 import { SEO } from "@/components/seo/SEO";
 import { Text } from "@/components/text/Text";
 import { HeightTransition } from "@/components/utils/HeightTransition";
@@ -141,7 +141,6 @@ export default function AnimeDetailPage({ anime: animeFragment, synopsisMarkdown
                     <Button asChild>
                         <Link href={`/anime/${anime.slug}/edit`}>Edit</Link>
                     </Button>
-                    <AnimeModNotes slug={anime.slug} />
                     <DescriptionList>
                         {anime.title.english && (
                             <DescriptionList.Item title="English Title">
@@ -229,6 +228,7 @@ export default function AnimeDetailPage({ anime: animeFragment, synopsisMarkdown
                             </Card>
                         </>
                     )}
+                    <AnimeModNotesCard slug={anime.slug} />
                     <Text variant="h2">
                         Themes
                         <Text color="text-disabled"> ({anime.themes.length || 0})</Text>

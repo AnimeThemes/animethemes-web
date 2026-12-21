@@ -13,31 +13,26 @@ import { StudioForm, type StudioFormFields } from "@/components/form/StudioForm"
 import { SynonymsForm, type SynonymsFormFields } from "@/components/form/SynonymsForm";
 import { type ThemeFields, ThemeForm } from "@/components/form/ThemeForm";
 import { ThemeStaffForm, type ThemeStaffFormFields } from "@/components/form/ThemeStaffForm";
-import type { ReviewNode, ReviewValues } from "@/utils/reviewTree";
+import type { ReviewRecord, ReviewValues } from "@/utils/submissionReview";
 
 interface ReviewRecordFormProps {
-    node: ReviewNode;
+    record: ReviewRecord;
     values: ReviewValues;
     onChange: (changes: ReviewValues) => void;
     formId?: string;
 }
 
-/**
- * Renders the existing entity form for a review record, translating between the flat
- * `ReviewValues` map (keyed by field path, e.g. "title.romaji") and each form's own shape.
- */
-export function ReviewRecordForm({ node, values, onChange, formId }: ReviewRecordFormProps) {
+export function ReviewRecordForm({ record, values, onChange, formId }: ReviewRecordFormProps) {
     const string = (path: string) => (typeof values[path] === "string" ? values[path] : null);
     const text = (path: string) => string(path) ?? "";
     const number = (path: string) => (typeof values[path] === "number" ? values[path] : null);
 
-    /** Adapts a `setValue` that receives a value or an updater function. */
     function setter<T>(value: T, toValues: (value: T) => ReviewValues): Dispatch<SetStateAction<T>> {
         return (update) =>
             onChange(toValues(typeof update === "function" ? (update as (previous: T) => T)(value) : update));
     }
 
-    switch (node.kind) {
+    switch (record.kind) {
         case "anime": {
             const value: AnimeFormFields = {
                 title: {
@@ -54,7 +49,7 @@ export function ReviewRecordForm({ node, values, onChange, formId }: ReviewRecor
             return (
                 <AnimeForm
                     value={value}
-                    fields={node.visibleFields}
+                    fields={record.visibleFields}
                     setValue={setter(value, (next) => ({
                         "title.romaji": next.title.romaji,
                         "title.english": next.title.english,
@@ -78,7 +73,7 @@ export function ReviewRecordForm({ node, values, onChange, formId }: ReviewRecor
         }
         case "entry": {
             const value: EntryFields = {
-                key: formId ?? node.key,
+                key: formId ?? record.key,
                 version: number("version"),
                 episodes: string("episodes"),
                 notes: text("notes"),
@@ -110,7 +105,7 @@ export function ReviewRecordForm({ node, values, onChange, formId }: ReviewRecor
             );
         case "group": {
             const value: GroupChoice = {
-                id: node.publishedId,
+                id: record.publishedId,
                 name: text("name"),
                 slug: text("slug"),
             };
@@ -121,7 +116,7 @@ export function ReviewRecordForm({ node, values, onChange, formId }: ReviewRecor
         case "artist":
         case "member": {
             const value: ArtistChoice = {
-                id: node.publishedId,
+                id: record.publishedId,
                 name: {
                     main: text("name.main"),
                     native: string("name.native"),
@@ -132,7 +127,7 @@ export function ReviewRecordForm({ node, values, onChange, formId }: ReviewRecor
             return (
                 <ArtistForm
                     value={value}
-                    fields={node.visibleFields}
+                    fields={record.visibleFields}
                     withResources={false}
                     withImages={false}
                     setValue={setter(value, (next) => ({
@@ -198,7 +193,7 @@ export function ReviewRecordForm({ node, values, onChange, formId }: ReviewRecor
                     value={value}
                     withMemberFields={
                         typeof values.memberId === "number" ||
-                        !!node.fields.find((field) => field.path === "memberId")?.pendingDraft
+                        !!record.fields.find((field) => field.path === "memberId")?.pendingDraft
                     }
                     withRelevance
                     setValue={(changes) => {
@@ -240,8 +235,8 @@ export function ReviewRecordForm({ node, values, onChange, formId }: ReviewRecor
         }
         case "synonym": {
             const value: SynonymsFormFields = {
-                id: node.key,
-                publishedId: node.publishedId,
+                id: record.key,
+                publishedId: record.publishedId,
                 language: text("language"),
                 text: text("text"),
             };
@@ -257,8 +252,8 @@ export function ReviewRecordForm({ node, values, onChange, formId }: ReviewRecor
         }
         case "resource": {
             const value: ResourceFormFields = {
-                id: node.key,
-                publishedId: node.publishedId,
+                id: record.key,
+                publishedId: record.publishedId,
                 site: string("site") as ResourceFormFields["site"],
                 link: string("link"),
                 external_id: number("externalId"),

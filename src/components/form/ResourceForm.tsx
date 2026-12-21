@@ -1,26 +1,21 @@
-import styled from "styled-components";
-
+import { FormField, FormGrid } from "@/components/form/FormFields";
 import { Input } from "@/components/form/Input";
 import { NumberInput } from "@/components/form/NumberInput";
 import { Listbox, ListboxOption } from "@/components/listbox/Listbox";
 import { Text } from "@/components/text/Text";
+import { type FragmentType, getFragmentData, graphql } from "@/graphql/generated";
 import type { ResourceSite } from "@/graphql/generated/graphql";
 import { detectResourceLink } from "@/utils/resourceLink";
 
-const FormGrid = styled.div<{ $columns?: number }>`
-    display: grid;
-    grid-template-columns: repeat(${({ $columns = 6 }) => $columns}, minmax(0, 1fr));
-    gap: 24px;
-    width: 100%;
-`;
-
-const FormField = styled.div<{ $span?: number }>`
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    min-width: 0;
-    grid-column: span ${({ $span = 3 }) => $span};
-`;
+export const RESOURCE_FORM_RESOURCE = graphql(`
+    fragment ResourceFormResource on ExternalResource {
+        id
+        site
+        link
+        externalId
+        as
+    }
+`);
 
 export interface ResourceFormFields {
     id: string;
@@ -53,7 +48,7 @@ export function ResourceForm<T extends ResourceFormFields>({ value, setValue, co
 
     return (
         <FormGrid $columns={compact ? 2 : 4}>
-            <FormField $span={1}>
+            <FormField>
                 <Text>Site</Text>
                 <Listbox
                     value={value.site}
@@ -88,11 +83,11 @@ export function ResourceForm<T extends ResourceFormFields>({ value, setValue, co
                     <ListboxOption value="WIKI">Wikipedia</ListboxOption>
                 </Listbox>
             </FormField>
-            <FormField $span={1}>
+            <FormField>
                 <Text>Link</Text>
                 <Input value={value.link ?? ""} onChange={changeLink} />
             </FormField>
-            <FormField $span={1}>
+            <FormField>
                 <Text>External ID</Text>
                 <NumberInput
                     value={value.external_id}
@@ -100,10 +95,25 @@ export function ResourceForm<T extends ResourceFormFields>({ value, setValue, co
                     inputProps={{ step: 1 }}
                 />
             </FormField>
-            <FormField $span={1}>
+            <FormField>
                 <Text>As</Text>
                 <Input value={value.as ?? ""} onChange={(alias) => setValue({ ...value, as: alias, dirty: true })} />
             </FormField>
         </FormGrid>
     );
+}
+
+export function toResourceFormFields(
+    resources: Array<FragmentType<typeof RESOURCE_FORM_RESOURCE>>,
+): Array<ResourceFormFields> {
+    return getFragmentData(RESOURCE_FORM_RESOURCE, resources).map((resource) => {
+        const fields = {
+            as: resource.as,
+            link: resource.link,
+            site: resource.site,
+            external_id: resource.externalId,
+        };
+
+        return { ...fields, id: String(resource.id), publishedId: resource.id, original: fields };
+    });
 }

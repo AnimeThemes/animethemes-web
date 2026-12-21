@@ -1,19 +1,9 @@
-import styled from "styled-components";
-
 import { Datalist } from "@/components/form/Datalist";
+import { FormField } from "@/components/form/FormFields";
 import { Input } from "@/components/form/Input";
 import { Text } from "@/components/text/Text";
 
-const FormField = styled.div`
-    display: grid;
-    gap: 6px;
-    min-width: 0;
-`;
-
-const languageOptions = [
-    "Romaji",
-    "Short Romaji",
-];
+const LANGUAGE_OPTIONS = ["Romaji", "Short Romaji"];
 
 export interface SynonymsFormFields {
     id: string;
@@ -35,15 +25,12 @@ export function SynonymsForm<T extends SynonymsFormFields>({ value, setValue }: 
                 <Datalist
                     value={value.language}
                     onChange={(language) => setValue({ ...value, language })}
-                    options={languageOptions}
+                    options={LANGUAGE_OPTIONS}
                 />
             </FormField>
             <FormField>
                 <Text>Text</Text>
-                <Input
-                    value={value.text}
-                    onChange={(text) => setValue({ ...value, text })}
-                />
+                <Input value={value.text} onChange={(text) => setValue({ ...value, text })} />
             </FormField>
         </>
     );

@@ -17,6 +17,7 @@ import { type FragmentType, getFragmentData, graphql } from "@/graphql/generated
 import type { SubmissionType } from "@/graphql/generated/graphql";
 import useToggle from "@/hooks/useToggle";
 import extractImages from "@/utils/extractImages";
+import { getSubmissionTitle } from "@/utils/submissionReview";
 
 export const SUBMISSION_SUMMARY_CARD_SUBMISSION = graphql(`
     fragment SubmissionSummaryCardSubmission on Submission {
@@ -68,7 +69,7 @@ export const SUBMISSION_SUMMARY_CARD_SUBMISSION = graphql(`
     }
 `);
 
-const SubmissionRow = styled.div<{ $hideModerator?: boolean }>`
+const StyledSubmissionRow = styled.div<{ $hideModerator?: boolean }>`
     display: grid;
     grid-template-columns: ${({ $hideModerator }) =>
         $hideModerator
@@ -79,24 +80,24 @@ const SubmissionRow = styled.div<{ $hideModerator?: boolean }>`
     padding: 0 24px 0 4px;
 `;
 
-const SubmissionSurface = styled(Card)`
+const StyledSubmissionSurface = styled(Card)`
     padding: 0;
 `;
 
-const SubmissionCoverLink = styled(Link)`
+const StyledSubmissionCoverLink = styled(Link)`
     position: relative;
     align-self: stretch;
     min-height: 5.25rem;
 `;
 
-const SubmissionCover = styled(SummaryCard.Cover)`
+const StyledSubmissionCover = styled(SummaryCard.Cover)`
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
 `;
 
-const SubmissionDetailsLayout = styled.div`
+const StyledSubmissionDetailsLayout = styled.div`
     display: flex;
     flex-direction: column;
     gap: 16px;
@@ -117,14 +118,14 @@ export function SubmissionSummaryHeader({
         : [subject, "Submitter", "Moderator", "Status", "Submitted at", "Finished at"];
 
     return (
-        <SubmissionRow $hideModerator={hideModerator}>
+        <StyledSubmissionRow $hideModerator={hideModerator}>
             <span aria-hidden="true" />
             {labels.map((label) => (
                 <Text key={label} variant="small" color="text-muted">
                     {label}
                 </Text>
             ))}
-        </SubmissionRow>
+        </StyledSubmissionRow>
     );
 }
 
@@ -141,9 +142,7 @@ export function SubmissionSummaryCard({
     const [isExpanded, toggleExpanded] = useToggle();
     const router = useRouter();
     const isArtist = submission.type === "ARTIST";
-    const title = isArtist
-        ? submission.artistSubmission?.name.main || submission.artist?.name.main || "Unnamed artist"
-        : submission.animeSubmission?.title.romaji || submission.anime?.title.romaji || "Untitled anime";
+    const title = getSubmissionTitle(submission);
     const { smallCover, largeCover } = extractImages(
         (isArtist ? submission.artist?.imagesV2 : submission.anime?.imagesV2) ?? [],
     );
@@ -156,15 +155,15 @@ export function SubmissionSummaryCard({
     }
 
     return (
-        <SubmissionSurface>
-            <SubmissionRow
+        <StyledSubmissionSurface>
+            <StyledSubmissionRow
                 $hideModerator={hideModerator}
                 onClick={() => void router.push(submissionLink)}
                 style={{ cursor: "pointer" }}
             >
-                <SubmissionCoverLink href={animeLink} onClick={(event) => event.stopPropagation()}>
-                    <SubmissionCover src={smallCover ?? largeCover} alt={title} />
-                </SubmissionCoverLink>
+                <StyledSubmissionCoverLink href={animeLink} onClick={(event) => event.stopPropagation()}>
+                    <StyledSubmissionCover src={smallCover ?? largeCover} alt={title} />
+                </StyledSubmissionCoverLink>
                 <Column style={{ "--gap": "4px", paddingBlock: 8 }}>
                     <Text
                         as={Link}
@@ -221,12 +220,12 @@ export function SubmissionSummaryCard({
                         style={{ transition: "transform 400ms" }}
                     />
                 </Button>
-            </SubmissionRow>
+            </StyledSubmissionRow>
             <Collapse collapse={!isExpanded}>
-                <SubmissionDetailsLayout>
+                <StyledSubmissionDetailsLayout>
                     <SubmissionSummaryTable id={submission.id} />
-                </SubmissionDetailsLayout>
+                </StyledSubmissionDetailsLayout>
             </Collapse>
-        </SubmissionSurface>
+        </StyledSubmissionSurface>
     );
 }

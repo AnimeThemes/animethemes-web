@@ -1,26 +1,67 @@
 import type { Dispatch, ReactNode, SetStateAction } from "react";
-import styled from "styled-components";
 
 import { Column } from "@/components/box/Flex";
 import type { ARTIST_SUMMARY_CARD_ARTIST } from "@/components/card/ArtistSummaryCard";
 import { ArtistMemberForm } from "@/components/form/ArtistMemberForm";
+import { FormField } from "@/components/form/FormFields";
 import { type CurrentImage, ImageUploadField, type ImageUploadFields } from "@/components/form/ImageUploadField";
 import { Input } from "@/components/form/Input";
-import { ResourceForm, type ResourceFormFields } from "@/components/form/ResourceForm";
-import { SynonymsForm, type SynonymsFormFields } from "@/components/form/SynonymsForm";
+import { type ResourceFormFields, toResourceFormFields } from "@/components/form/ResourceForm";
+import type { SynonymsFormFields } from "@/components/form/SynonymsForm";
 import { TextArea } from "@/components/form/TextArea";
-import { createRepeaterId } from "@/components/repeater/EntityRepeater";
+import { FormSectionTitle } from "@/components/layout/EditorLayout";
 import { Repeater } from "@/components/repeater/Repeater";
-import { VerticalTabPanels } from "@/components/switcher/VerticalTabPanels";
+import { ResourcesRepeater } from "@/components/repeater/ResourcesRepeater";
+import { SynonymsRepeater } from "@/components/repeater/SynonymsRepeater";
+import { TabPanels } from "@/components/switcher/TabPanels";
 import { Text } from "@/components/text/Text";
-import type { FragmentType } from "@/graphql/generated";
+import { type FragmentType, getFragmentData, graphql } from "@/graphql/generated";
+import createLocalId from "@/utils/createLocalId";
 import { toSlug } from "@/utils/createSlug";
 
-const FormField = styled.div`
-    display: grid;
-    gap: 6px;
-    min-width: 0;
-`;
+export const ARTIST_FORM_ARTIST = graphql(`
+    fragment ArtistFormArtist on Artist {
+        ...ArtistSummaryCardArtist
+        id
+        name {
+            main
+            native
+        }
+        slug
+    }
+`);
+
+export const ARTIST_FORM_ARTIST_DETAILS = graphql(`
+    fragment ArtistFormArtistDetails on Artist {
+        id
+        information
+        synonyms {
+            id
+            text
+            language
+        }
+        resourcesV2 {
+            ...ResourceFormResource
+        }
+        imagesV2 {
+            id
+            link
+            facet
+        }
+        members {
+            edges {
+                id
+                alias
+                as
+                notes
+                relevance
+                node {
+                    ...ArtistFormArtist
+                }
+            }
+        }
+    }
+`);
 
 export interface ArtistMemberFields {
     key: string;
@@ -69,7 +110,7 @@ const artistTabs = [
 
 export type ArtistFormFieldName = "name.main" | "name.native" | "slug" | "information";
 
-export type ArtistFormSection = (typeof artistTabs)[number]["key"];
+export type ArtistFormSection = (typeof artistTabs)[number]["key"] | "synonyms";
 
 interface ArtistFormProps {
     value: ArtistChoice;
@@ -148,34 +189,24 @@ export function ArtistForm({
     );
 
     const synonyms = withSynonyms ? (
-        <Repeater<SynonymsFormFields>
-            header={<Text>Synonyms</Text>}
+        <SynonymsRepeater
+            header={<FormSectionTitle>Synonyms</FormSectionTitle>}
             value={value.synonyms ?? []}
-            onChange={(synonyms) => setValue((previous) => ({ ...previous, synonyms }))}
-            getKey={(synonym) => synonym.id}
-            createItem={() => ({ id: createRepeaterId(), language: "", text: "" })}
-            addLabel="Add Synonym"
-            removeLabel="Delete Synonym"
-            canRemove={(synonym) => canRemovePublished || synonym.publishedId === undefined}
-            onRemove={(synonym) => {
-                const id = synonym.publishedId;
-
-                if (id === undefined || !canRemovePublished) {
-                    return;
-                }
-
+            canRemovePublished={canRemovePublished}
+            onChange={(synonyms, removed) =>
                 setValue((previous) => ({
                     ...previous,
-                    removedSynonymIds: [...(previous.removedSynonymIds ?? []), id],
-                }));
-            }}
-            renderItem={(synonym, update) => <SynonymsForm value={synonym} setValue={update} />}
+                    synonyms,
+                    removedSynonymIds: [...(previous.removedSynonymIds ?? []), ...removed],
+                }))
+            }
         />
     ) : undefined;
 
     const images = withImages ? (
         <ImageUploadField
             label="Images"
+            size="large"
             multiple
             current={value.id === undefined ? undefined : (value.currentImages ?? [])}
             value={value.images ?? []}
@@ -184,34 +215,16 @@ export function ArtistForm({
     ) : undefined;
 
     const resources = withResources ? (
-        <Repeater
-            header={<Text>Resources</Text>}
+        <ResourcesRepeater
             value={value.resources ?? []}
-            onChange={(resources) => setValue((previous) => ({ ...previous, resources }))}
-            getKey={(resource) => resource.id}
-            createItem={() => ({
-                id: createRepeaterId(),
-                site: null,
-                link: null,
-                external_id: null,
-                as: null,
-            })}
-            addLabel="Add Resource"
-            removeLabel="Delete Resource"
-            canRemove={(resource) => canRemovePublished || resource.publishedId === undefined}
-            onRemove={(resource) => {
-                const id = resource.publishedId;
-
-                if (id === undefined || !canRemovePublished) {
-                    return;
-                }
-
+            canRemovePublished={canRemovePublished}
+            onChange={(resources, removed) =>
                 setValue((previous) => ({
                     ...previous,
-                    removedResourceIds: [...(previous.removedResourceIds ?? []), id],
-                }));
-            }}
-            renderItem={(resource, setResource) => <ResourceForm value={resource} setValue={setResource} />}
+                    resources,
+                    removedResourceIds: [...(previous.removedResourceIds ?? []), ...removed],
+                }))
+            }
         />
     ) : undefined;
 
@@ -223,7 +236,7 @@ export function ArtistForm({
             reorderable
             getKey={(member) => member.key}
             createItem={() => ({
-                key: createRepeaterId(),
+                key: createLocalId(),
                 member: null,
                 alias: null,
                 as: null,
@@ -253,21 +266,47 @@ export function ArtistForm({
         />
     ) : undefined;
 
-    const panels = {
-        general: (
-            <>
-                {general}
-                {synonyms}
-            </>
-        ),
-        images,
-        resources,
-        members,
-    };
+    const panels = { general, synonyms, images, resources, members };
 
     if (section) {
         return <>{panels[section]}</>;
     }
 
-    return <VerticalTabPanels tabs={artistTabs} panels={panels} />;
+    return <TabPanels tabs={artistTabs} panels={panels} vertical />;
+}
+
+export function toArtistChoice(fragment: FragmentType<typeof ARTIST_FORM_ARTIST>): ArtistChoice & { id: number } {
+    return getFragmentData(ARTIST_FORM_ARTIST, fragment);
+}
+
+export function toArtistDetails(
+    fragment: FragmentType<typeof ARTIST_FORM_ARTIST_DETAILS>,
+): Pick<ArtistChoice, "information" | "synonyms" | "resources" | "currentImages" | "members"> {
+    const artist = getFragmentData(ARTIST_FORM_ARTIST_DETAILS, fragment);
+
+    return {
+        information: artist.information ?? null,
+        synonyms: artist.synonyms.map((synonym) => ({
+            id: String(synonym.id),
+            publishedId: synonym.id,
+            text: synonym.text ?? "",
+            language: synonym.language ?? "",
+        })),
+        resources: toResourceFormFields(artist.resourcesV2),
+        currentImages: artist.imagesV2.filter((image) => image.facet === "LARGE_COVER"),
+        members: [...artist.members.edges]
+            .sort((a, b) => a.relevance - b.relevance)
+            .map((edge) => {
+                const member = toArtistChoice(edge.node);
+                const original = {
+                    memberId: member.id,
+                    alias: edge.alias ?? null,
+                    as: edge.as ?? null,
+                    notes: edge.notes ?? null,
+                    relevance: edge.relevance,
+                };
+
+                return { ...original, key: String(edge.id), id: edge.id, member, original };
+            }),
+    };
 }

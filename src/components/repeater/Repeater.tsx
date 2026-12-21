@@ -38,7 +38,7 @@ const StyledRepeaterContent = styled.div`
     }
 `;
 
-const RepeaterHeader = styled.div`
+const StyledRepeaterHeader = styled.div`
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -47,13 +47,13 @@ const RepeaterHeader = styled.div`
     width: 100%;
 `;
 
-const ItemPanel = styled.div<{ $transparent: boolean }>`
+const StyledItemPanel = styled.div<{ $transparent: boolean }>`
     border: 1px solid color-mix(in srgb, ${theme.colors.text} 9%, transparent);
     border-radius: 8px;
     background: ${({ $transparent }) => ($transparent ? "transparent" : theme.colors.solid)};
 `;
 
-const ItemHeader = styled.div`
+const StyledItemHeader = styled.div`
     display: flex;
     align-items: center;
     gap: 8px;
@@ -61,18 +61,18 @@ const ItemHeader = styled.div`
     padding: 4px 12px;
 `;
 
-const ItemTitle = styled.div`
+const StyledItemTitle = styled.div`
     flex: 1;
     min-width: 0;
     font-weight: 600;
 `;
 
-const ItemBody = styled.div`
+const StyledItemBody = styled.div`
     min-width: 0;
     padding: 16px;
 `;
 
-const CollapseTrigger = styled.button`
+const StyledCollapseTrigger = styled.button`
     display: flex;
     align-items: center;
     gap: 8px;
@@ -98,30 +98,30 @@ function RepeaterPanel({
 }) {
     const [collapsed, setCollapsed] = useState(initiallyCollapsed ?? false);
     return (
-        <ItemPanel $transparent={transparent}>
-            <ItemHeader>
+        <StyledItemPanel $transparent={transparent}>
+            <StyledItemHeader>
                 {handle}
-                <ItemTitle>
+                <StyledItemTitle>
                     {initiallyCollapsed === undefined ? (
                         title
                     ) : (
-                        <CollapseTrigger
+                        <StyledCollapseTrigger
                             type="button"
                             aria-expanded={!collapsed}
                             onClick={() => setCollapsed(!collapsed)}
                         >
                             <Icon icon={collapsed ? faChevronRight : faChevronDown} /> {title}
-                        </CollapseTrigger>
+                        </StyledCollapseTrigger>
                     )}
-                </ItemTitle>
+                </StyledItemTitle>
                 {actions}
-            </ItemHeader>
-            {!collapsed && <ItemBody>{renderBody()}</ItemBody>}
-        </ItemPanel>
+            </StyledItemHeader>
+            {!collapsed && <StyledItemBody>{renderBody()}</StyledItemBody>}
+        </StyledItemPanel>
     );
 }
 
-const DragHandle = styled(Button)`
+const StyledDragHandle = styled(Button)`
     cursor: grab;
     touch-action: none;
 
@@ -154,7 +154,7 @@ function SortableRow({
             style={{ position: "relative", minWidth: 0 }}
         >
             {children(
-                <DragHandle
+                <StyledDragHandle
                     type="button"
                     isCircle
                     variant="silent"
@@ -171,7 +171,7 @@ function SortableRow({
                     }}
                 >
                     <Icon icon={faGripVertical} />
-                </DragHandle>,
+                </StyledDragHandle>,
             )}
         </Reorder.Item>
     );
@@ -345,7 +345,7 @@ export function Repeater<T>({
     return (
         <Column style={{ "--gap": "12px" }}>
             {(header || onAdd || createItem) && (
-                <RepeaterHeader>
+                <StyledRepeaterHeader>
                     {header || <span />}
                     {(onAdd || createItem) && (
                         <RepeaterActionButton
@@ -361,7 +361,7 @@ export function Repeater<T>({
                             {!addIconOnly && addLabel}
                         </RepeaterActionButton>
                     )}
-                </RepeaterHeader>
+                </StyledRepeaterHeader>
             )}
             {reorderable ? (
                 <Reorder.Group

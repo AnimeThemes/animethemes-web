@@ -51,7 +51,14 @@ interface NumberInputProps extends Omit<ComponentPropsWithoutRef<typeof StyledSe
     inputProps?: ComponentPropsWithRef<typeof StyledInput>;
 }
 
-export function NumberInput({ value, onChange, resettable = false, icon, inputProps = {}, ...props }: NumberInputProps) {
+export function NumberInput({
+    value,
+    onChange,
+    resettable = false,
+    icon,
+    inputProps = {},
+    ...props
+}: NumberInputProps) {
     return (
         <StyledSearchInput {...props}>
             {icon && <Icon icon={icon} color="text-disabled" />}
@@ -60,7 +67,7 @@ export function NumberInput({ value, onChange, resettable = false, icon, inputPr
                 value={value ?? ""}
                 onChange={(event) => {
                     const input = event.currentTarget;
-                
+
                     if (
                         input.validity.rangeUnderflow ||
                         input.validity.rangeOverflow ||
@@ -69,12 +76,8 @@ export function NumberInput({ value, onChange, resettable = false, icon, inputPr
                     ) {
                         return;
                     }
-                
-                    onChange(
-                        Number.isNaN(input.valueAsNumber)
-                            ? null
-                            : input.valueAsNumber
-                    );
+
+                    onChange(Number.isNaN(input.valueAsNumber) ? null : input.valueAsNumber);
                 }}
                 {...inputProps}
             />

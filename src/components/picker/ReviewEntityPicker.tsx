@@ -1,70 +1,47 @@
-import { useApolloClient } from "@apollo/client/react";
-
 import { ArtistSummaryCard } from "@/components/card/ArtistSummaryCard";
 import { getSongSummaryTitle, SongSummaryCard } from "@/components/card/SongSummaryCard";
 import { StudioSummaryCard } from "@/components/card/StudioSummaryCard";
 import { SummaryCard } from "@/components/card/SummaryCard";
+import { toArtistChoice } from "@/components/form/ArtistForm";
+import { toSongChoice } from "@/components/form/SongForm";
 import { EntityPicker } from "@/components/picker/EntityPicker";
-import { graphql } from "@/graphql/generated";
-import type { ReviewEntityChoice, ReviewField } from "@/utils/reviewTree";
+import { searchArtists, searchGroups, searchSeries, searchSongs, searchStudios } from "@/lib/client/search";
+import type { ReviewEntityChoice, ReviewField } from "@/utils/submissionReview";
 
-const reviewEntitySearchQuery = graphql(`
-    query ReviewEntitySearch(
-        $search: String!
-        $song: Boolean! = false
-        $group: Boolean! = false
-        $artist: Boolean! = false
-        $series: Boolean! = false
-        $studio: Boolean! = false
-    ) {
-        search(search: $search) {
-            songs @include(if: $song) {
-                data {
-                    ...SongSummaryCardSong
-                    id
-                    title {
-                        romaji
-                        native
-                    }
-                }
-            }
-            groups @include(if: $group) {
-                data {
-                    id
-                    name
-                    slug
-                }
-            }
-            artists @include(if: $artist) {
-                data {
-                    ...ArtistSummaryCardArtist
-                    id
-                    slug
-                    name {
-                        main
-                    }
-                }
-            }
-            series @include(if: $series) {
-                data {
-                    id
-                    slug
-                    title {
-                        romaji
-                    }
-                }
-            }
-            studios @include(if: $studio) {
-                data {
-                    ...StudioSummaryCardStudio
-                    id
-                    slug
-                    name
-                }
-            }
-        }
+async function searchChoices(relation: ReviewField["relation"], term: string): Promise<Array<ReviewEntityChoice>> {
+    switch (relation) {
+        case "song":
+            return (await searchSongs(term)).map(toSongChoice).map((song) => ({
+                id: song.id,
+                label: getSongSummaryTitle(song),
+                song,
+            }));
+        case "group":
+            return (await searchGroups(term)).map((group) => ({ id: group.id, label: group.name, slug: group.slug }));
+        case "artist":
+            return (await searchArtists(term)).map(toArtistChoice).map((artist) => ({
+                id: artist.id,
+                label: artist.name.main,
+                slug: artist.slug,
+                artist,
+            }));
+        case "series":
+            return (await searchSeries(term)).map((series) => ({
+                id: series.id,
+                label: series.title.romaji,
+                slug: series.slug,
+            }));
+        case "studio":
+            return (await searchStudios(term)).map((studio) => ({
+                id: studio.id,
+                label: studio.name,
+                slug: studio.slug,
+                studio,
+            }));
+        default:
+            return [];
     }
-`);
+}
 
 interface ReviewEntityPickerProps {
     field: ReviewField;
@@ -74,61 +51,6 @@ interface ReviewEntityPickerProps {
 }
 
 export function ReviewEntityPicker({ field, value, onChange, readOnly = false }: ReviewEntityPickerProps) {
-    const client = useApolloClient();
-
-    async function search(term: string): Promise<Array<ReviewEntityChoice>> {
-        const { data } = await client.query({
-            query: reviewEntitySearchQuery,
-            variables: {
-                search: term,
-                song: field.relation === "song",
-                group: field.relation === "group",
-                artist: field.relation === "artist",
-                series: field.relation === "series",
-                studio: field.relation === "studio",
-            },
-            fetchPolicy: "no-cache",
-        });
-        const results = data?.search;
-
-        switch (field.relation) {
-            case "song":
-                return (results?.songs?.data ?? []).map((song) => ({
-                    id: song.id,
-                    label: getSongSummaryTitle(song),
-                    song,
-                }));
-            case "group":
-                return (results?.groups?.data ?? []).map((group) => ({
-                    id: group.id,
-                    label: group.name,
-                    slug: group.slug,
-                }));
-            case "artist":
-                return (results?.artists?.data ?? []).map((artist) => ({
-                    id: artist.id,
-                    label: artist.name.main,
-                    slug: artist.slug,
-                    artist,
-                }));
-            case "series":
-                return (results?.series?.data ?? []).map((series) => ({
-                    id: series.id,
-                    label: series.title.romaji,
-                    slug: series.slug,
-                }));
-            case "studio":
-                return (results?.studios?.data ?? []).map((studio) => ({
-                    id: studio.id,
-                    label: studio.name,
-                    slug: studio.slug,
-                    studio,
-                }));
-            default:
-                return [];
-        }
-    }
-
     function renderCard(item: ReviewEntityChoice) {
         if (item.song) return <SongSummaryCard song={item.song} />;
         if (item.artist) return <ArtistSummaryCard artist={item.artist} />;
@@ -149,7 +71,7 @@ export function ReviewEntityPicker({ field, value, onChange, readOnly = false }:
             readOnly={readOnly}
             value={value}
             onChange={onChange}
-            search={search}
+            search={(term) => searchChoices(field.relation, term)}
             getKey={(item) => item.id}
             describe={(item) => item.label}
             renderCard={renderCard}

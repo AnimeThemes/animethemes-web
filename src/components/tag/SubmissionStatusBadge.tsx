@@ -17,7 +17,7 @@ const statusColors: Record<SubmissionStatus, keyof typeof theme.colors> = {
     ACCEPTED: "text-primary",
 };
 
-const Badge = styled.span<{ $status: SubmissionStatus }>`
+const StyledBadge = styled.span<{ $status: SubmissionStatus }>`
     display: inline-flex;
     align-items: center;
     width: fit-content;
@@ -30,5 +30,5 @@ const Badge = styled.span<{ $status: SubmissionStatus }>`
 `;
 
 export function SubmissionStatusBadge({ status }: { status: SubmissionStatus }) {
-    return <Badge $status={status}>{submissionStatusLabels[status]}</Badge>;
+    return <StyledBadge $status={status}>{submissionStatusLabels[status]}</StyledBadge>;
 }

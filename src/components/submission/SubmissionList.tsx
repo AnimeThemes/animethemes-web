@@ -1,19 +1,18 @@
 import { useState } from "react";
-import styled from "styled-components";
 
 import { useQuery } from "@apollo/client/react";
 import { faMagnifyingGlass } from "@fortawesome/free-solid-svg-icons";
 import { useDebounce } from "ahooks";
 
 import { Column, Row } from "@/components/box/Flex";
-import { Button } from "@/components/button/Button";
 import { Card } from "@/components/card/Card";
-import { SubmissionSummaryCard, SubmissionSummaryHeader } from "@/components/card/SubmissionSummaryCard";
+import { SubmissionTypeFilter } from "@/components/filter/SubmissionTypeFilter";
 import { Input } from "@/components/form";
 import { Listbox, ListboxOption } from "@/components/listbox/Listbox";
-import { SubmissionTypeFilter } from "@/components/submission/SubmissionTypeFilter";
+import { SubmissionTable } from "@/components/table/SubmissionTable";
 import { submissionStatusLabels } from "@/components/tag/SubmissionStatusBadge";
 import { Text } from "@/components/text/Text";
+import { InfiniteListFooter } from "@/components/utils/InfiniteListFooter";
 import { graphql } from "@/graphql/generated";
 import type {
     SubmissionFilterInput,
@@ -23,8 +22,9 @@ import type {
 } from "@/graphql/generated/graphql";
 import useAuth from "@/hooks/useAuth";
 import useInfiniteScroll from "@/hooks/useInfiniteScroll";
+import useModerators from "@/hooks/useModerators";
 
-const submissionsQuery = graphql(`
+const SUBMISSION_LIST_QUERY = graphql(`
     query ModerationSubmissions(
         $pagination: PaginationInput
         $filter: SubmissionFilterInput
@@ -43,17 +43,6 @@ const submissionsQuery = graphql(`
     }
 `);
 
-const submissionModeratorsQuery = graphql(`
-    query SubmissionListModerators {
-        users(filter: { isModerator: true }, pagination: { first: 100 }) {
-            nodes {
-                id
-                name
-            }
-        }
-    }
-`);
-
 const PAGE_SIZE = 20;
 
 const submissionSortLabels: Partial<Record<SubmissionSort, string>> = {
@@ -61,16 +50,6 @@ const submissionSortLabels: Partial<Record<SubmissionSort, string>> = {
     CREATED_AT: "Oldest",
     RANDOM: "Random",
 };
-
-const SubmissionTableViewport = styled.div`
-    min-width: 0;
-    overflow-x: auto;
-`;
-
-const SubmissionTable = styled(Column)`
-    --gap: 12px;
-    min-width: 60rem;
-`;
 
 interface SubmissionListProps {
     animeId?: number;
@@ -92,7 +71,7 @@ export function SubmissionList({ animeId, artistId }: SubmissionListProps) {
     const [sort, setSort] = useState<SubmissionSort>("CREATED_AT_DESC");
     const [search, setSearch] = useState("");
     const debouncedSearch = useDebounce(search.trim(), { wait: 300 });
-    const moderators = useQuery(submissionModeratorsQuery, { fetchPolicy: "cache-first" }).data?.users.nodes ?? [];
+    const { moderators } = useModerators();
 
     const filter: SubmissionFilterInput = {
         type: type ?? undefined,
@@ -158,14 +137,13 @@ export function SubmissionList({ animeId, artistId }: SubmissionListProps) {
                     </Listbox>
                 </Row>
             </Row>
-            {/* Remount on filter change to reset pagination state. */}
             <SubmissionResults key={JSON.stringify([filter, sort])} filter={filter} sort={sort} />
         </Column>
     );
 }
 
 function SubmissionResults({ filter, sort }: { filter: SubmissionFilterInput; sort: SubmissionSort }) {
-    const { data, loading, error, fetchMore } = useQuery(submissionsQuery, {
+    const { data, loading, error, fetchMore } = useQuery(SUBMISSION_LIST_QUERY, {
         variables: { filter, sort: [sort], pagination: { first: PAGE_SIZE } },
         fetchPolicy: "no-cache",
     });
@@ -195,16 +173,7 @@ function SubmissionResults({ filter, sort }: { filter: SubmissionFilterInput; so
             </Text>
         );
     } else if (submissions?.nodes.length) {
-        content = (
-            <SubmissionTableViewport>
-                <SubmissionTable>
-                    <SubmissionSummaryHeader type={filter.type ?? undefined} />
-                    {submissions.nodes.map((submission) => (
-                        <SubmissionSummaryCard key={submission.id} submission={submission} />
-                    ))}
-                </SubmissionTable>
-            </SubmissionTableViewport>
-        );
+        content = <SubmissionTable submissions={submissions.nodes} type={filter.type} />;
     } else {
         content = (
             <Card>
@@ -216,18 +185,13 @@ function SubmissionResults({ filter, sort }: { filter: SubmissionFilterInput; so
     return (
         <Column style={{ "--gap": "12px" }}>
             {content}
-            {submissions?.pageInfo.hasNextPage && <div ref={loadMoreRef} style={{ minHeight: 1 }} aria-hidden="true" />}
-            {loading && submissions && <Text role="status">Loading more submissions…</Text>}
-            {paginationError && (
-                <Row style={{ "--align-items": "center", "--gap": "12px" }}>
-                    <Text role="alert" color="text-warning">
-                        {paginationError}
-                    </Text>
-                    <Button type="button" onClick={retry}>
-                        Retry
-                    </Button>
-                </Row>
-            )}
+            <InfiniteListFooter
+                loadMoreRef={loadMoreRef}
+                hasNextPage={!!submissions?.pageInfo.hasNextPage}
+                isLoadingMore={loading && !!submissions}
+                paginationError={paginationError}
+                retry={retry}
+            />
         </Column>
     );
 }

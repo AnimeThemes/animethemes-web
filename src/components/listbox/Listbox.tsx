@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
 import styled from "styled-components";
 
 import { faCheck, faSort, faXmark } from "@fortawesome/free-solid-svg-icons";
@@ -25,7 +25,7 @@ const StyledListboxButton = styled(Button)`
     }
 `;
 
-const RequiredValue = styled.input`
+const StyledRequiredValue = styled.input`
     position: absolute;
     width: 1px;
     height: 1px;
@@ -134,13 +134,6 @@ export function Listbox({
     };
     const radixDefaultValue = defaultValue === null ? NULL_VALUE : defaultValue;
 
-    const triggerRef = useRef<HTMLButtonElement | null>(null);
-    const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null);
-
-    useEffect(() => {
-        setPortalContainer(triggerRef.current?.closest("dialog") ?? null);
-    }, []);
-
     return (
         <RadixSelect.Root
             value={radixValue}
@@ -149,15 +142,7 @@ export function Listbox({
             required={required && !nullable}
             {...props}
         >
-            <RadixSelect.Trigger
-                asChild
-                ref={(node: HTMLButtonElement | null) => {
-                    triggerRef.current = node;
-                    if (ref) {
-                        (ref as { current: HTMLButtonElement | null }).current = node;
-                    }
-                }}
-            >
+            <RadixSelect.Trigger asChild ref={ref}>
                 <StyledListboxButton
                     aria-label={ariaLabel}
                     aria-required={required || undefined}
@@ -179,7 +164,7 @@ export function Listbox({
                 </StyledListboxButton>
             </RadixSelect.Trigger>
             {nullable && required && (
-                <RequiredValue
+                <StyledRequiredValue
                     type="text"
                     aria-label={ariaLabel}
                     tabIndex={-1}
@@ -190,7 +175,7 @@ export function Listbox({
                     onChange={() => {}}
                 />
             )}
-            <StyledListboxPopover container={portalContainer ?? undefined}>
+            <StyledListboxPopover>
                 <StyledListboxList
                     position="popper"
                     sideOffset={8}

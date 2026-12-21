@@ -8,6 +8,7 @@ import { Button } from "@/components/button/Button";
 import { Icon } from "@/components/icon/Icon";
 import { Text } from "@/components/text/Text";
 import theme from "@/theme";
+import createLocalId from "@/utils/createLocalId";
 
 export const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif"];
 export const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
@@ -29,24 +30,24 @@ const previewSizes: Record<PreviewSize, { width: number; height: number }> = {
     large: { width: 200, height: 300 },
 };
 
-const HiddenInput = styled.input`
+const StyledHiddenInput = styled.input`
     display: none;
 `;
 
-const Comparison = styled.div`
+const StyledComparison = styled.div`
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
     gap: 24px;
     align-items: start;
 `;
 
-const Previews = styled.div`
+const StyledPreviews = styled.div`
     display: flex;
     flex-wrap: wrap;
     gap: 12px;
 `;
 
-const Preview = styled.figure<{ $size: PreviewSize }>`
+const StyledPreview = styled.figure<{ $size: PreviewSize }>`
     position: relative;
     display: grid;
     gap: 6px;
@@ -57,7 +58,7 @@ const Preview = styled.figure<{ $size: PreviewSize }>`
     `}
 `;
 
-const PreviewImage = styled.img<{ $size: PreviewSize }>`
+const StyledPreviewImage = styled.img<{ $size: PreviewSize }>`
     object-fit: cover;
     border-radius: 4px;
     background-color: ${theme.colors["solid-on-card"]};
@@ -68,7 +69,7 @@ const PreviewImage = styled.img<{ $size: PreviewSize }>`
     `}
 `;
 
-const RemoveButton = styled(Button)`
+const StyledRemoveButton = styled(Button)`
     position: absolute;
     top: 4px;
     right: 4px;
@@ -108,7 +109,7 @@ export function ImageUploadField({
             onError?.("Images must be JPEG, PNG, WebP or AVIF files up to 10 MB.");
         }
 
-        const images = valid.map((file) => ({ id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, file }));
+        const images = valid.map((file) => ({ id: createLocalId(), file }));
 
         onChange(multiple ? [...value, ...images] : images.slice(0, 1));
     }
@@ -117,14 +118,14 @@ export function ImageUploadField({
         <Column style={{ "--gap": "8px" }}>
             {current !== undefined && <Text color="text-muted">New</Text>}
             {value.length > 0 ? (
-                <Previews>
+                <StyledPreviews>
                     {value.map((image, index) => (
-                        <Preview key={image.id} $size={size}>
-                            <PreviewImage $size={size} src={previews[index]} alt={image.file.name} />
+                        <StyledPreview key={image.id} $size={size}>
+                            <StyledPreviewImage $size={size} src={previews[index]} alt={image.file.name} />
                             <Text variant="small" color="text-muted" maxLines={1} title={image.file.name}>
                                 {image.file.name}
                             </Text>
-                            <RemoveButton
+                            <StyledRemoveButton
                                 type="button"
                                 variant="warning"
                                 isCircle
@@ -132,10 +133,10 @@ export function ImageUploadField({
                                 onClick={() => onChange(value.filter((item) => item.id !== image.id))}
                             >
                                 <Icon icon={faTrash} />
-                            </RemoveButton>
-                        </Preview>
+                            </StyledRemoveButton>
+                        </StyledPreview>
                     ))}
-                </Previews>
+                </StyledPreviews>
             ) : (
                 <Text variant="small" color="text-muted">
                     {current !== undefined ? "No new image." : "No image selected."}
@@ -154,7 +155,7 @@ export function ImageUploadField({
                     <Icon icon={faUpload} /> {value.length && !multiple ? "Replace image" : "Choose image"}
                 </Button>
             </Row>
-            <HiddenInput
+            <StyledHiddenInput
                 id={inputId}
                 type="file"
                 accept={ACCEPTED_IMAGE_TYPES.join(",")}
@@ -165,17 +166,17 @@ export function ImageUploadField({
                 }}
             />
             {current !== undefined ? (
-                <Comparison>
+                <StyledComparison>
                     <Column style={{ "--gap": "8px" }}>
                         <Text color="text-muted">Current</Text>
                         {current.length > 0 ? (
-                            <Previews>
+                            <StyledPreviews>
                                 {current.map((image) => (
-                                    <Preview key={image.id} $size={size}>
-                                        <PreviewImage $size={size} src={image.link} alt="Current image" />
-                                    </Preview>
+                                    <StyledPreview key={image.id} $size={size}>
+                                        <StyledPreviewImage $size={size} src={image.link} alt="Current image" />
+                                    </StyledPreview>
                                 ))}
-                            </Previews>
+                            </StyledPreviews>
                         ) : (
                             <Text variant="small" color="text-muted">
                                 No current image.
@@ -183,7 +184,7 @@ export function ImageUploadField({
                         )}
                     </Column>
                     {newImages}
-                </Comparison>
+                </StyledComparison>
             ) : (
                 newImages
             )}

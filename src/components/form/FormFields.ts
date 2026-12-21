@@ -1,4 +1,4 @@
-import styled from "styled-components";
+import styled, { css } from "styled-components";
 
 export const FormFields = styled.div`
     display: grid;
@@ -7,8 +7,22 @@ export const FormFields = styled.div`
     align-items: end;
 `;
 
-export const FormField = styled.div`
+export const FormGrid = styled.div<{ $columns: number }>`
     display: grid;
-    gap: 6px;
+    grid-template-columns: repeat(${({ $columns }) => $columns}, minmax(0, 1fr));
+    gap: 24px;
+    width: 100%;
+`;
+
+export const FormField = styled.div<{ $span?: number }>`
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
     min-width: 0;
+
+    ${({ $span }) =>
+        $span &&
+        css`
+            grid-column: span ${$span};
+        `}
 `;

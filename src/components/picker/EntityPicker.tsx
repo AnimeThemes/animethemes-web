@@ -4,20 +4,21 @@ import styled from "styled-components";
 import { faMagnifyingGlass, faPen, faPlus, faTrash, faXmark } from "@fortawesome/free-solid-svg-icons";
 
 import { Button } from "@/components/button/Button";
+import { EntityCreateModal, type EntityCreateModalProps } from "@/components/dialog/EntityCreateModal";
+import { EntitySearchModal } from "@/components/dialog/EntitySearchModal";
 import { Icon } from "@/components/icon/Icon";
-import { EntityCreateModal, type EntityCreateModalProps } from "@/components/modal/EntityCreateModal";
-import { EntitySearchModal } from "@/components/modal/EntitySearchModal";
 import { Text } from "@/components/text/Text";
 import { Busy } from "@/components/utils/Busy";
+import { getErrorMessage } from "@/utils/errorHandling";
 
-const Picker = styled.div`
+const StyledPicker = styled.div`
     display: grid;
     align-content: start;
     gap: 8px;
     min-width: 0;
 `;
 
-const PickerHeader = styled.div`
+const StyledPickerHeader = styled.div`
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -25,7 +26,7 @@ const PickerHeader = styled.div`
     min-height: 36px;
 `;
 
-const Actions = styled.div`
+const StyledActions = styled.div`
     position: relative;
     display: flex;
     flex-wrap: wrap;
@@ -33,7 +34,7 @@ const Actions = styled.div`
     gap: 4px;
 `;
 
-const SelectionConstraint = styled.select`
+const StyledSelectionConstraint = styled.select`
     position: absolute;
     inset: 0 auto auto 0;
     width: 1px;
@@ -42,11 +43,11 @@ const SelectionConstraint = styled.select`
     pointer-events: none;
 `;
 
-const Action = styled(Button)`
+const StyledAction = styled(Button)`
     padding: 9px;
 `;
 
-const EmptyValue = styled.div`
+const StyledEmptyValue = styled.div`
     display: flex;
     align-items: center;
     min-height: 64px;
@@ -116,7 +117,7 @@ export function EntityPicker<T>({
 
             setModal({ draft });
         } catch (error) {
-            setEditError(error instanceof Error ? error.message : `Unable to load ${label}.`);
+            setEditError(getErrorMessage(error, `Unable to load ${label}.`));
         } finally {
             setLoadingEdit(false);
         }
@@ -129,86 +130,88 @@ export function EntityPicker<T>({
     };
 
     return (
-        <Picker>
-            <PickerHeader>
+        <StyledPicker>
+            <StyledPickerHeader>
                 <Text>{label}</Text>
-                {!readOnly && <Actions>
-                    {required && (
-                        <SelectionConstraint
-                            aria-label={label}
-                            required
-                            tabIndex={-1}
-                            value={value === null ? "" : "selected"}
-                            onChange={() => {}}
-                        >
-                            <option value="">Select {label}</option>
-                            <option value="selected" disabled={value === null}>
-                                {value && describe(value)}
-                            </option>
-                        </SelectionConstraint>
-                    )}
-                    <Action
-                        type="button"
-                        isCircle
-                        variant="silent"
-                        title={`Search ${label}`}
-                        disabled={loadingEdit}
-                        onClick={() => setModal("search")}
-                    >
-                        <Icon icon={faMagnifyingGlass} />
-                    </Action>
-                    {initialValue && renderFields && isValid && (
-                        <Action
+                {!readOnly && (
+                    <StyledActions>
+                        {required && (
+                            <StyledSelectionConstraint
+                                aria-label={label}
+                                required
+                                tabIndex={-1}
+                                value={value === null ? "" : "selected"}
+                                onChange={() => {}}
+                            >
+                                <option value="">Select {label}</option>
+                                <option value="selected" disabled={value === null}>
+                                    {value && describe(value)}
+                                </option>
+                            </StyledSelectionConstraint>
+                        )}
+                        <StyledAction
                             type="button"
                             isCircle
                             variant="silent"
-                            title={`Create ${label}`}
+                            title={`Search ${label}`}
                             disabled={loadingEdit}
-                            onClick={() => setModal("create")}
+                            onClick={() => setModal("search")}
                         >
-                            <Icon icon={faPlus} />
-                        </Action>
-                    )}
-                    {value && onEdit && renderFields && isValid && (
-                        <Action
-                            type="button"
-                            isCircle
-                            variant="silent"
-                            title={`Edit ${label}`}
-                            disabled={loadingEdit}
-                            onClick={() => void openEdit(value)}
-                        >
-                            <Busy isBusy={loadingEdit}>
-                                <Icon icon={faPen} />
-                            </Busy>
-                        </Action>
-                    )}
-                    {value && canClear && (
-                        <Action
-                            type="button"
-                            isCircle
-                            variant="silent"
-                            title={`Clear ${label}`}
-                            disabled={loadingEdit}
-                            onClick={() => onChange(null)}
-                        >
-                            <Icon icon={faXmark} />
-                        </Action>
-                    )}
-                    {value && onDelete && (
-                        <Action
-                            type="button"
-                            isCircle
-                            variant="silent"
-                            title={`Delete ${label}`}
-                            disabled={loadingEdit}
-                            onClick={() => onDelete(value)}
-                        >
-                            <Icon icon={faTrash} />
-                        </Action>
-                    )}
-                </Actions>}
-            </PickerHeader>
+                            <Icon icon={faMagnifyingGlass} />
+                        </StyledAction>
+                        {initialValue && renderFields && isValid && (
+                            <StyledAction
+                                type="button"
+                                isCircle
+                                variant="silent"
+                                title={`Create ${label}`}
+                                disabled={loadingEdit}
+                                onClick={() => setModal("create")}
+                            >
+                                <Icon icon={faPlus} />
+                            </StyledAction>
+                        )}
+                        {value && onEdit && renderFields && isValid && (
+                            <StyledAction
+                                type="button"
+                                isCircle
+                                variant="silent"
+                                title={`Edit ${label}`}
+                                disabled={loadingEdit}
+                                onClick={() => void openEdit(value)}
+                            >
+                                <Busy isBusy={loadingEdit}>
+                                    <Icon icon={faPen} />
+                                </Busy>
+                            </StyledAction>
+                        )}
+                        {value && canClear && (
+                            <StyledAction
+                                type="button"
+                                isCircle
+                                variant="silent"
+                                title={`Clear ${label}`}
+                                disabled={loadingEdit}
+                                onClick={() => onChange(null)}
+                            >
+                                <Icon icon={faXmark} />
+                            </StyledAction>
+                        )}
+                        {value && onDelete && (
+                            <StyledAction
+                                type="button"
+                                isCircle
+                                variant="silent"
+                                title={`Delete ${label}`}
+                                disabled={loadingEdit}
+                                onClick={() => onDelete(value)}
+                            >
+                                <Icon icon={faTrash} />
+                            </StyledAction>
+                        )}
+                    </StyledActions>
+                )}
+            </StyledPickerHeader>
             {value ? (
                 renderCard ? (
                     renderCard(value)
@@ -216,11 +219,11 @@ export function EntityPicker<T>({
                     <Text>{describe(value)}</Text>
                 )
             ) : (
-                <EmptyValue>
+                <StyledEmptyValue>
                     <Text color="text-muted" variant="small">
                         No {label.toLowerCase()} selected
                     </Text>
-                </EmptyValue>
+                </StyledEmptyValue>
             )}
             {editError && <Text role="alert">{editError}</Text>}
             {!readOnly && modal === "search" && (
@@ -260,6 +263,6 @@ export function EntityPicker<T>({
                     onClose={close}
                 />
             )}
-        </Picker>
+        </StyledPicker>
     );
 }

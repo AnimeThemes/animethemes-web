@@ -19,7 +19,6 @@ import { Button } from "@/components/button/Button";
 import { IconTextButton } from "@/components/button/IconTextButton";
 import { Card } from "@/components/card/Card";
 import PlaylistSummaryCard from "@/components/card/PlaylistSummaryCard";
-import { SubmissionSummaryCard, SubmissionSummaryHeader } from "@/components/card/SubmissionSummaryCard";
 import { SummaryCard } from "@/components/card/SummaryCard2";
 import { VideoSummaryCard } from "@/components/card/VideoSummaryCard";
 import { LoginDialog } from "@/components/dialog/LoginDialog";
@@ -29,6 +28,7 @@ import { PlaylistEditDialog } from "@/components/dialog/PlaylistEditDialog";
 import { PlaylistRemoveDialog } from "@/components/dialog/PlaylistRemoveDialog";
 import { RegisterDialog } from "@/components/dialog/RegisterDialog";
 import { UserInformationDialog } from "@/components/dialog/UserInformationDialog";
+import { SubmissionTypeFilter } from "@/components/filter/SubmissionTypeFilter";
 import { Icon } from "@/components/icon/Icon";
 import { ProfileImage } from "@/components/image/ProfileImage";
 import { Listbox, ListboxOption } from "@/components/listbox/Listbox";
@@ -36,7 +36,7 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/menu/Menu
 import { SearchFilter } from "@/components/search-filter/SearchFilter";
 import { SearchFilterGroup } from "@/components/search-filter/SearchFilterGroup";
 import { SEO } from "@/components/seo/SEO";
-import { SubmissionTypeFilter } from "@/components/submission/SubmissionTypeFilter";
+import { SubmissionTable } from "@/components/table/SubmissionTable";
 import { Text } from "@/components/text/Text";
 import { Busy } from "@/components/utils/Busy";
 import createApolloClient from "@/graphql/createApolloClient";
@@ -59,16 +59,6 @@ const StyledProfileGrid = styled.div`
     @media (max-width: ${theme.breakpoints.mobileMax}) {
         --columns: 1;
     }
-`;
-
-const StyledSubmissionViewport = styled.div`
-    min-width: 0;
-    overflow-x: auto;
-`;
-
-const StyledSubmissionTable = styled(Column)`
-    --gap: 12px;
-    min-width: 52rem;
 `;
 
 const PROFILE_SUBMISSIONS_QUERY = graphql(`
@@ -103,16 +93,7 @@ function ProfileSubmissions({ username }: { username: string }) {
             </Text>
         );
     } else if (submissions.length) {
-        content = (
-            <StyledSubmissionViewport>
-                <StyledSubmissionTable>
-                    <SubmissionSummaryHeader hideModerator type={type ?? undefined} />
-                    {submissions.map((submission) => (
-                        <SubmissionSummaryCard key={submission.id} submission={submission} hideModerator />
-                    ))}
-                </StyledSubmissionTable>
-            </StyledSubmissionViewport>
-        );
+        content = <SubmissionTable submissions={submissions} type={type} hideModerator />;
     } else {
         content = <Text color="text-muted">You have not sent any submissions yet.</Text>;
     }

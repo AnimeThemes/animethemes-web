@@ -44,10 +44,10 @@ import { SearchFilterGroup } from "@/components/search-filter/SearchFilterGroup"
 import { SearchFilterSortBy } from "@/components/search-filter/SearchFilterSortBy";
 import { SEO } from "@/components/seo/SEO";
 import { Text } from "@/components/text/Text";
-import { InfiniteListFooter } from "@/components/user/InfiniteListFooter";
 import { Busy } from "@/components/utils/Busy";
 import { Collapse } from "@/components/utils/Collapse";
 import { HeightTransition } from "@/components/utils/HeightTransition";
+import { InfiniteListFooter } from "@/components/utils/InfiniteListFooter";
 import PlayerContext, {
     createWatchListItem,
     WATCH_LIST_ITEM_ENTRY,

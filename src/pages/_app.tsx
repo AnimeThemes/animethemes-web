@@ -338,8 +338,7 @@ function createDefaultWatchList(pageProps: VideoPageProps): Array<WatchListItem>
 
     return anime.themes
         .flatMap((themeFragment, index) => {
-            const entryFragment =
-                themeIndex === index ? themeFragment.entries[entryIndex] : themeFragment.entries[0];
+            const entryFragment = themeIndex === index ? themeFragment.entries[entryIndex] : themeFragment.entries[0];
             const videoFragment =
                 themeIndex === index ? entryFragment?.videos.nodes[videoIndex] : entryFragment?.videos.nodes[0];
 

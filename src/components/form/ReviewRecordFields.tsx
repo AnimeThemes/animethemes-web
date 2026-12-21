@@ -6,12 +6,12 @@ import { ReviewEntityPicker } from "@/components/picker/ReviewEntityPicker";
 import {
     getReviewEntityChoice,
     type ReviewField,
-    type ReviewNode,
+    type ReviewRecord,
     type ReviewSelections,
     type ReviewValues,
-} from "@/utils/reviewTree";
+} from "@/utils/submissionReview";
 
-const Fields = styled.fieldset`
+const StyledFields = styled.fieldset`
     display: flex;
     flex-direction: column;
     gap: 16px;
@@ -21,27 +21,25 @@ const Fields = styled.fieldset`
     padding: 0;
 `;
 
-const EntityFields = styled.div`
+const StyledEntityFields = styled.div`
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
     gap: 16px;
 `;
 
 interface ReviewRecordFieldsProps {
-    node: ReviewNode;
+    record: ReviewRecord;
     values: ReviewValues;
     edits?: ReviewValues;
     selections?: ReviewSelections;
-    /** Renders the "current data" side: always read-only and never falls back to draft choices. */
     current?: boolean;
     readOnly?: boolean;
     disabled?: boolean;
     onChange: (changes: ReviewValues, selections?: ReviewSelections) => void;
 }
 
-/** A record's form fields plus an entity picker for each of its relations. */
 export function ReviewRecordFields({
-    node,
+    record,
     values,
     edits = {},
     selections = {},
@@ -50,7 +48,7 @@ export function ReviewRecordFields({
     disabled = false,
     onChange,
 }: ReviewRecordFieldsProps) {
-    const relations = node.fields.filter((field) => field.relation);
+    const relations = record.fields.filter((field) => field.relation);
 
     function renderPicker(field: ReviewField) {
         const edited = current || Object.hasOwn(edits, field.path);
@@ -67,30 +65,29 @@ export function ReviewRecordFields({
 
     const form = (
         <ReviewRecordForm
-            node={node}
+            record={record}
             values={values}
             onChange={onChange}
-            formId={`${node.key}-${current ? "current" : "proposed"}`}
+            formId={`${record.key}-${current ? "current" : "proposed"}`}
         />
     );
 
-    // Song staff: the song comes first, then artist/member side by side, then the credit fields.
-    if (node.kind === "songStaff" || node.kind === "artistMember" || node.kind === "themeStaff") {
+    if (record.kind === "songStaff" || record.kind === "artistMember" || record.kind === "themeStaff") {
         const song = relations.find((field) => field.path === "songId");
         const others = relations.filter((field) => field.path !== "songId");
         return (
-            <Fields disabled={current || readOnly || disabled}>
+            <StyledFields disabled={current || readOnly || disabled}>
                 {song && renderPicker(song)}
-                <EntityFields>{others.map(renderPicker)}</EntityFields>
+                <StyledEntityFields>{others.map(renderPicker)}</StyledEntityFields>
                 {form}
-            </Fields>
+            </StyledFields>
         );
     }
 
     return (
-        <Fields disabled={current || readOnly || disabled}>
+        <StyledFields disabled={current || readOnly || disabled}>
             {form}
             {relations.length > 0 && <Column style={{ "--gap": "16px" }}>{relations.map(renderPicker)}</Column>}
-        </Fields>
+        </StyledFields>
     );
 }

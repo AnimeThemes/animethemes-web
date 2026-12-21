@@ -34,8 +34,8 @@ import { SearchFilterGroup } from "@/components/search-filter/SearchFilterGroup"
 import { SearchFilterSortBy } from "@/components/search-filter/SearchFilterSortBy";
 import { SEO } from "@/components/seo/SEO";
 import { Text } from "@/components/text/Text";
-import { InfiniteListFooter } from "@/components/user/InfiniteListFooter";
 import { Collapse } from "@/components/utils/Collapse";
+import { InfiniteListFooter } from "@/components/utils/InfiniteListFooter";
 import PlayerContext, {
     createWatchListItem,
     WATCH_LIST_ITEM_ENTRY,

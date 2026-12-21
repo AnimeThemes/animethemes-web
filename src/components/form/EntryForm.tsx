@@ -3,9 +3,9 @@ import { FormField, FormFields } from "@/components/form/FormFields";
 import { Input } from "@/components/form/Input";
 import { NumberInput } from "@/components/form/NumberInput";
 import type { ResourceFormFields } from "@/components/form/ResourceForm";
-import { ResourcesRepeater } from "@/components/form/ResourcesRepeater";
 import Switch from "@/components/form/Switch";
 import { TextArea } from "@/components/form/TextArea";
+import { ResourcesRepeater } from "@/components/repeater/ResourcesRepeater";
 import { Text } from "@/components/text/Text";
 
 export interface EntryFields {

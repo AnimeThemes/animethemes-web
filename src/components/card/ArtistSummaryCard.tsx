@@ -33,9 +33,8 @@ export function ArtistSummaryCard({ artist: artistFragment, as, roles, linkToArt
                 {!roles?.length
                     ? "Artist"
                     : roles.length > 1
-                        ? `${roles.slice(0, -1).join(", ")} & ${roles.at(-1)}`
-                        : roles[0]
-                }
+                      ? `${roles.slice(0, -1).join(", ")} & ${roles.at(-1)}`
+                      : roles[0]}
             </span>
             {!!as && <span>As {as}</span>}
         </SummaryCard.Description>

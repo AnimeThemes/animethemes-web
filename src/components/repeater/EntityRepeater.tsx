@@ -4,12 +4,14 @@ import styled from "styled-components";
 import { faMagnifyingGlass, faPen, faPlus } from "@fortawesome/free-solid-svg-icons";
 
 import { Button } from "@/components/button/Button";
+import { EntityCreateModal, type EntityCreateModalProps } from "@/components/dialog/EntityCreateModal";
+import { EntitySearchModal } from "@/components/dialog/EntitySearchModal";
 import { Icon } from "@/components/icon/Icon";
-import { EntityCreateModal, type EntityCreateModalProps } from "@/components/modal/EntityCreateModal";
-import { EntitySearchModal } from "@/components/modal/EntitySearchModal";
 import { Repeater, RepeaterActionButton } from "@/components/repeater/Repeater";
 import { Text } from "@/components/text/Text";
 import { Busy } from "@/components/utils/Busy";
+import createLocalId from "@/utils/createLocalId";
+import { getErrorMessage } from "@/utils/errorHandling";
 
 export interface EntityRepeaterItem<TEntity> {
     id: string;
@@ -17,16 +19,7 @@ export interface EntityRepeaterItem<TEntity> {
     entity: TEntity;
 }
 
-export function createRepeaterId(): string {
-    return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (char) => {
-        const random = Math.floor(Math.random() * 16);
-        const value = char === "x" ? random : (random & 0x3) | 0x8;
-
-        return value.toString(16);
-    });
-}
-
-const HeaderContent = styled.div`
+const StyledHeaderContent = styled.div`
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -35,14 +28,14 @@ const HeaderContent = styled.div`
     gap: 12px;
 `;
 
-const ItemRow = styled.div`
+const StyledItemRow = styled.div`
     display: flex;
     align-items: center;
     gap: 12px;
     width: 100%;
 `;
 
-const CardContent = styled.div`
+const StyledCardContent = styled.div`
     flex: 1;
     min-width: 0;
 `;
@@ -116,7 +109,7 @@ export function EntityRepeater<TEntity extends TDraft & { id?: number }, TDraft>
 
             setModal({ type: "edit", id: item.id, draft });
         } catch (error) {
-            setEditError(error instanceof Error ? error.message : `Unable to load ${entityLabel}.`);
+            setEditError(getErrorMessage(error, `Unable to load ${entityLabel}.`));
         } finally {
             setLoadingEditId(undefined);
         }
@@ -131,7 +124,7 @@ export function EntityRepeater<TEntity extends TDraft & { id?: number }, TDraft>
         }
 
         const item = restoreLink?.(entity) ?? {
-            id: createRepeaterId(),
+            id: createLocalId(),
             entity,
         };
 
@@ -161,7 +154,7 @@ export function EntityRepeater<TEntity extends TDraft & { id?: number }, TDraft>
                 onRemove={onDetach}
                 removeLabel={`Detach ${entityLabel}`}
                 header={
-                    <HeaderContent>
+                    <StyledHeaderContent>
                         {header}
                         <RepeaterActionButton
                             type="button"
@@ -175,7 +168,7 @@ export function EntityRepeater<TEntity extends TDraft & { id?: number }, TDraft>
                         >
                             <Icon icon={faPlus} />
                         </RepeaterActionButton>
-                    </HeaderContent>
+                    </StyledHeaderContent>
                 }
                 value={value}
                 onChange={onChange}
@@ -187,8 +180,8 @@ export function EntityRepeater<TEntity extends TDraft & { id?: number }, TDraft>
                 addIcon={faMagnifyingGlass}
                 addIconOnly
                 renderItem={(item) => (
-                    <ItemRow>
-                        <CardContent>{renderSaved(item.entity)}</CardContent>
+                    <StyledItemRow>
+                        <StyledCardContent>{renderSaved(item.entity)}</StyledCardContent>
                         {(canEditPublished || item.entity.id === undefined) && (
                             <Button
                                 type="button"
@@ -201,7 +194,7 @@ export function EntityRepeater<TEntity extends TDraft & { id?: number }, TDraft>
                                 </Busy>
                             </Button>
                         )}
-                    </ItemRow>
+                    </StyledItemRow>
                 )}
             />
             {editError && <Text role="alert">{editError}</Text>}

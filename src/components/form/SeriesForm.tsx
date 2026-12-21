@@ -1,15 +1,9 @@
 import type { Dispatch, SetStateAction } from "react";
-import styled from "styled-components";
 
+import { FormField } from "@/components/form/FormFields";
 import { Input } from "@/components/form/Input";
 import { Text } from "@/components/text/Text";
 import { toSlug } from "@/utils/createSlug";
-
-const FormField = styled.div`
-    display: grid;
-    gap: 6px;
-    min-width: 0;
-`;
 
 export interface SeriesFormFields {
     title: {
@@ -21,13 +15,9 @@ export interface SeriesFormFields {
 interface SeriesFormProps<T extends SeriesFormFields> {
     value: T;
     setValue: Dispatch<SetStateAction<T>>;
-    withResources?: boolean;
 }
 
-export function SeriesForm<T extends SeriesFormFields>({
-    value,
-    setValue,
-}: SeriesFormProps<T>) {
+export function SeriesForm<T extends SeriesFormFields>({ value, setValue }: SeriesFormProps<T>) {
     return (
         <>
             <FormField>
@@ -37,10 +27,7 @@ export function SeriesForm<T extends SeriesFormFields>({
                     onChange={(romaji) =>
                         setValue((previous) => ({
                             ...previous,
-                            title: {
-                                ...previous.title,
-                                romaji,
-                            },
+                            title: { ...previous.title, romaji },
                             slug: toSlug(romaji),
                         }))
                     }
@@ -48,10 +35,7 @@ export function SeriesForm<T extends SeriesFormFields>({
             </FormField>
             <FormField>
                 <Text>Slug</Text>
-                <Input
-                    value={value.slug}
-                    onChange={(slug) => setValue((previous) => ({ ...previous, slug }))}
-                />
+                <Input value={value.slug} onChange={(slug) => setValue((previous) => ({ ...previous, slug }))} />
             </FormField>
         </>
     );

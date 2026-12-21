@@ -1,27 +1,29 @@
 import type { Dispatch, SetStateAction } from "react";
-import styled from "styled-components";
 
 import type { STUDIO_SUMMARY_CARD_STUDIO } from "@/components/card/StudioSummaryCard";
+import { FormField } from "@/components/form/FormFields";
 import { type CurrentImage, ImageUploadField, type ImageUploadFields } from "@/components/form/ImageUploadField";
 import { Input } from "@/components/form/Input";
-import { ResourceForm, type ResourceFormFields } from "@/components/form/ResourceForm";
-import { createRepeaterId } from "@/components/repeater/EntityRepeater";
-import { Repeater } from "@/components/repeater/Repeater";
-import { VerticalTabPanels } from "@/components/switcher/VerticalTabPanels";
+import { type ResourceFormFields, toResourceFormFields } from "@/components/form/ResourceForm";
+import { ResourcesRepeater } from "@/components/repeater/ResourcesRepeater";
+import { TabPanels } from "@/components/switcher/TabPanels";
 import { Text } from "@/components/text/Text";
-import type { FragmentType } from "@/graphql/generated";
+import { type FragmentType, getFragmentData, graphql } from "@/graphql/generated";
 import { toSlug } from "@/utils/createSlug";
 
-const FormField = styled.div`
-    display: grid;
-    gap: 6px;
-    min-width: 0;
-`;
-
-const FormSectionTitle = styled(Text)`
-    font-size: 16px;
-    font-weight: 600;
-`;
+export const STUDIO_FORM_STUDIO_DETAILS = graphql(`
+    fragment StudioFormStudioDetails on Studio {
+        id
+        resourcesV2 {
+            ...ResourceFormResource
+        }
+        imagesV2 {
+            id
+            link
+            facet
+        }
+    }
+`);
 
 export interface StudioFormFields extends FragmentType<typeof STUDIO_SUMMARY_CARD_STUDIO> {
     name: string;
@@ -63,13 +65,7 @@ export function StudioForm<T extends StudioFormFields>({
                 <Text>Name</Text>
                 <Input
                     value={value.name}
-                    onChange={(name) =>
-                        setValue((previous) => ({
-                            ...previous,
-                            name,
-                            slug: toSlug(name),
-                        }))
-                    }
+                    onChange={(name) => setValue((previous) => ({ ...previous, name, slug: toSlug(name) }))}
                 />
             </FormField>
             <FormField>
@@ -82,6 +78,7 @@ export function StudioForm<T extends StudioFormFields>({
     const images = withImages ? (
         <ImageUploadField
             label="Image"
+            size="large"
             current={value.currentImages}
             value={value.images ?? []}
             onChange={(images) => setValue((previous) => ({ ...previous, images }))}
@@ -90,38 +87,16 @@ export function StudioForm<T extends StudioFormFields>({
 
     const resources =
         withResources && value.resources ? (
-            <Repeater
-                canRemove={(resource) => canDeletePublishedResources || resource.publishedId === undefined}
-                onRemove={(resource) => {
-                    const id = resource.publishedId;
-
-                    if (id === undefined || !canDeletePublishedResources) {
-                        return;
-                    }
-                    setValue((previous) => ({
-                        ...previous,
-                        removedResourceIds: [...(previous.removedResourceIds ?? []), id],
-                    }));
-                }}
-                header={<FormSectionTitle>Resources</FormSectionTitle>}
+            <ResourcesRepeater
                 value={value.resources}
-                onChange={(resources) =>
+                canRemovePublished={canDeletePublishedResources}
+                onChange={(resources, removed) =>
                     setValue((previous) => ({
                         ...previous,
                         resources,
+                        removedResourceIds: [...(previous.removedResourceIds ?? []), ...removed],
                     }))
                 }
-                getKey={(item) => item.id}
-                createItem={() => ({
-                    id: createRepeaterId(),
-                    site: null,
-                    link: "",
-                    external_id: null,
-                    as: "",
-                })}
-                addLabel="Add Resource"
-                removeLabel="Delete Resource"
-                renderItem={(item, update) => <ResourceForm value={item} setValue={update} />}
             />
         ) : undefined;
 
@@ -131,5 +106,16 @@ export function StudioForm<T extends StudioFormFields>({
         return <>{panels[section]}</>;
     }
 
-    return <VerticalTabPanels tabs={studioTabs} panels={panels} />;
+    return <TabPanels tabs={studioTabs} panels={panels} vertical />;
+}
+
+export function toStudioDetails(
+    fragment: FragmentType<typeof STUDIO_FORM_STUDIO_DETAILS>,
+): Pick<StudioFormFields, "resources" | "currentImages"> {
+    const studio = getFragmentData(STUDIO_FORM_STUDIO_DETAILS, fragment);
+
+    return {
+        resources: toResourceFormFields(studio.resourcesV2),
+        currentImages: studio.imagesV2.filter((image) => image.facet === "LARGE_COVER"),
+    };
 }
