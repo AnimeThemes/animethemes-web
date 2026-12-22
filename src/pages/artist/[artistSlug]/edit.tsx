@@ -11,6 +11,7 @@ import { Text } from "@/components/text/Text";
 import { graphql } from "@/graphql/generated";
 import type { ArtistEditPageQuery } from "@/graphql/generated/graphql";
 import useAuth from "@/hooks/useAuth";
+import useSubmissionAppend from "@/hooks/useSubmissionAppend";
 
 const ARTIST_EDIT_PAGE_QUERY = graphql(`
     query ArtistEditPage($slug: String!) {
@@ -52,10 +53,11 @@ export default function ArtistEditPage() {
         ARTIST_EDIT_PAGE_QUERY,
         me && canOpenEditor && slug ? { variables: { slug }, fetchPolicy: "no-cache" } : skipToken,
     );
+    const append = useSubmissionAppend("ARTIST", data?.artist?.id);
 
     let content;
 
-    if (!router.isReady || (!me && isLoading) || loading) {
+    if (!router.isReady || (!me && isLoading) || loading || append.loading) {
         content = <Text role="status">Loading form…</Text>;
     } else if (!me) {
         content = (
@@ -75,10 +77,27 @@ export default function ArtistEditPage() {
         content = <Text role="alert">{error.message}</Text>;
     } else if (!data?.artist) {
         content = <Text role="alert">Artist not found.</Text>;
+    } else if (append.error) {
+        content = (
+            <Card $color="text-warning">
+                <Text role="alert">{append.error}</Text>
+            </Card>
+        );
     } else {
         const artist = toEditableArtist(data.artist);
+        const submission = append.submission && {
+            id: append.submission.id,
+            draftId: append.submission.artistSubmission?.id,
+        };
 
-        content = <ArtistEditor key={`${artist.id}:${me.id}`} target={artist} isModerator={isModerator} />;
+        content = (
+            <ArtistEditor
+                key={`${artist.id}:${me.id}`}
+                target={artist}
+                isModerator={isModerator}
+                submission={submission}
+            />
+        );
     }
 
     return (

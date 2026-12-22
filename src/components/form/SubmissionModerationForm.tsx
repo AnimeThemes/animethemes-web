@@ -1,14 +1,12 @@
-import { type SubmitEvent, useState } from "react";
-
-import { useMutation } from "@apollo/client/react";
+import { type ComponentType, type SubmitEvent, useState } from "react";
 
 import { Column, Row } from "@/components/box/Flex";
 import { Button } from "@/components/button/Button";
 import { AnimeSummaryCard } from "@/components/card/AnimeSummaryCard";
-import { ArtistSummaryCard } from "@/components/card/ArtistSummaryCard";
 import { EntitySearchModal } from "@/components/dialog/EntitySearchModal";
 import { TextArea } from "@/components/form/TextArea";
 import { Listbox, ListboxOption } from "@/components/listbox/Listbox";
+import { SubmissionEntityCard } from "@/components/submission/SubmissionEntityCard";
 import { submissionStatusLabels } from "@/components/tag/SubmissionStatusBadge";
 import { Text } from "@/components/text/Text";
 import { Toast } from "@/components/toast/Toast";
@@ -16,12 +14,13 @@ import { Busy } from "@/components/utils/Busy";
 import { useToasts } from "@/context/toastContext";
 import { client } from "@/graphql/client";
 import { graphql } from "@/graphql/generated";
-import type { SubmissionStatus } from "@/graphql/generated/graphql";
+import type { SubmissionStatus, SubmissionType } from "@/graphql/generated/graphql";
 import useAuth from "@/hooks/useAuth";
 import useModerators from "@/hooks/useModerators";
 import { searchAnime } from "@/lib/client/search";
 import { getErrorMessage } from "@/utils/errorHandling";
 import type { ReviewProgress, ReviewSubmission } from "@/utils/submissionReview";
+import { SUBMISSION_TYPES } from "@/utils/submissionTypes";
 
 const SAVE_ANIME_SUBMISSION_REVIEW_MUTATION = graphql(`
     mutation SaveSubmissionReview($id: Int, $input: SaveAnimeInput!) {
@@ -54,6 +53,119 @@ const SUBMISSION_MODERATION_FORM_ANIME_QUERY = graphql(`
 
 type AnimeReference = Awaited<ReturnType<typeof searchAnime>>[number];
 
+interface SubmissionReviewInput {
+    submissionId: number;
+    moderatorId?: number | null;
+    moderatorNotes?: string | null;
+    status?: SubmissionStatus;
+}
+
+const SAVE_REVIEW: Record<SubmissionType, (input: SubmissionReviewInput, linkedId?: number) => Promise<unknown>> = {
+    ANIME: (input, linkedId) =>
+        client.mutate({ mutation: SAVE_ANIME_SUBMISSION_REVIEW_MUTATION, variables: { id: linkedId, input } }),
+    ARTIST: (input) => client.mutate({ mutation: SAVE_ARTIST_SUBMISSION_REVIEW_MUTATION, variables: { input } }),
+};
+
+interface LinkFieldProps {
+    submission: ReviewSubmission;
+    savedRecord?: ReviewProgress[string];
+    disabled: boolean;
+    onChange: (linkedId?: number) => void;
+    onError: (message?: string) => void;
+}
+
+function EntityLinkField({ submission }: LinkFieldProps) {
+    return (
+        <Column style={{ "--gap": "8px" }}>
+            <Text>Linked {SUBMISSION_TYPES[submission.type].label.toLowerCase()}</Text>
+            <SubmissionEntityCard submission={submission} />
+        </Column>
+    );
+}
+
+function AnimeLinkField({ submission, savedRecord, disabled, onChange, onError }: LinkFieldProps) {
+    const [selectedAnime, setSelectedAnime] = useState<AnimeReference>();
+    const [searchingAnime, setSearchingAnime] = useState(false);
+    const [loading, setLoading] = useState(false);
+
+    const anime = selectedAnime ?? submission.anime;
+    const animeChanged = anime?.id !== submission.anime?.id;
+    const savedAnimeSlug = typeof savedRecord?.values.slug === "string" ? savedRecord.values.slug : undefined;
+    const canUseSavedAnime = !!savedRecord && !!savedAnimeSlug && savedRecord.id !== anime?.id;
+
+    function select(next?: AnimeReference) {
+        setSelectedAnime(next);
+        onChange(next && next.id !== submission.anime?.id ? next.id : undefined);
+    }
+
+    async function selectSavedAnime() {
+        if (!savedRecord || !savedAnimeSlug) return;
+
+        setLoading(true);
+        onError(undefined);
+        try {
+            const { data } = await client.query({
+                query: SUBMISSION_MODERATION_FORM_ANIME_QUERY,
+                variables: { slug: savedAnimeSlug },
+                fetchPolicy: "no-cache",
+            });
+            if (data?.anime?.id !== savedRecord.id) throw new Error("Unable to find the saved anime.");
+            select(data.anime);
+        } catch (error) {
+            onError(getErrorMessage(error, "Unable to find the saved anime."));
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    return (
+        <Column style={{ "--gap": "8px" }}>
+            <Row style={{ "--align-items": "center", "--justify-content": "space-between", "--gap": "8px" }}>
+                <Text>Linked anime</Text>
+                <Text
+                    as="button"
+                    type="button"
+                    link
+                    disabled={disabled || loading}
+                    onClick={() => setSearchingAnime(true)}
+                >
+                    {anime ? "Change anime" : "Attach anime"}
+                </Text>
+            </Row>
+            {anime ? <AnimeSummaryCard anime={anime} /> : <Text color="text-muted">Unlinked</Text>}
+            {canUseSavedAnime && (
+                <Button type="button" disabled={disabled || loading} onClick={selectSavedAnime}>
+                    <Busy isBusy={loading}>Use saved anime</Busy>
+                </Button>
+            )}
+            {animeChanged && (
+                <Text as="button" type="button" link disabled={disabled} onClick={() => select(undefined)}>
+                    Reset anime
+                </Text>
+            )}
+            {searchingAnime && (
+                <EntitySearchModal
+                    title="Search anime"
+                    search={searchAnime}
+                    getKey={(item) => item.id}
+                    getLabel={(item) => item.title.romaji}
+                    renderResult={(item) => <AnimeSummaryCard anime={item} />}
+                    onSelect={(item) => {
+                        select(item);
+                        setSearchingAnime(false);
+                    }}
+                    onClose={() => setSearchingAnime(false)}
+                />
+            )}
+        </Column>
+    );
+}
+
+const LINK_FIELDS: Record<SubmissionType, ComponentType<LinkFieldProps>> = {
+    ANIME: AnimeLinkField,
+    ARTIST: EntityLinkField,
+};
+
 interface SubmissionModerationFormProps {
     submission: ReviewSubmission;
     savedAnime?: ReviewProgress[string];
@@ -62,51 +174,25 @@ interface SubmissionModerationFormProps {
 
 export function SubmissionModerationForm({ submission, savedAnime, onSaved }: SubmissionModerationFormProps) {
     const { me } = useAuth();
-    const [saveReview] = useMutation(SAVE_ANIME_SUBMISSION_REVIEW_MUTATION);
-    const [saveArtistReview] = useMutation(SAVE_ARTIST_SUBMISSION_REVIEW_MUTATION);
-    const isArtist = submission.type === "ARTIST";
     const { moderators, loading: moderatorsLoading, error: moderatorsError } = useModerators();
+    const LinkField = LINK_FIELDS[submission.type];
 
     const [moderatorId, setModeratorId] = useState(submission.moderator?.id ?? null);
     const [notes, setNotes] = useState(submission.moderatorNotes ?? "");
     const [status, setStatus] = useState(submission.status);
-    const [selectedAnime, setSelectedAnime] = useState<AnimeReference>();
-    const [searchingAnime, setSearchingAnime] = useState(false);
+    const [linkedId, setLinkedId] = useState<number>();
+    const [linkKey, setLinkKey] = useState(0);
     const [busy, setBusy] = useState(false);
     const { dispatchToast } = useToasts();
     const [error, setError] = useState<string>();
 
-    const anime = selectedAnime ?? submission.anime;
     const moderatorChanged = moderatorId !== (submission.moderator?.id ?? null);
     const notesChanged = notes.trim() !== (submission.moderatorNotes ?? "");
     const statusChanged = status !== submission.status;
-    const animeChanged = anime?.id !== submission.anime?.id;
-    const changed = moderatorChanged || notesChanged || statusChanged || animeChanged;
+    const changed = moderatorChanged || notesChanged || statusChanged || linkedId !== undefined;
 
-    const savedAnimeSlug = typeof savedAnime?.values.slug === "string" ? savedAnime.values.slug : undefined;
-    const canUseSavedAnime = !!savedAnime && !!savedAnimeSlug && savedAnime.id !== anime?.id;
     const showFormerModerator =
         !!submission.moderator && !moderators.some((moderator) => moderator.id === submission.moderator?.id);
-
-    async function selectSavedAnime() {
-        if (!savedAnime || !savedAnimeSlug) return;
-
-        setBusy(true);
-        setError(undefined);
-        try {
-            const { data } = await client.query({
-                query: SUBMISSION_MODERATION_FORM_ANIME_QUERY,
-                variables: { slug: savedAnimeSlug },
-                fetchPolicy: "no-cache",
-            });
-            if (data?.anime?.id !== savedAnime.id) throw new Error("Unable to find the saved anime.");
-            setSelectedAnime(data.anime);
-        } catch (error) {
-            setError(getErrorMessage(error, "Unable to find the saved anime."));
-        } finally {
-            setBusy(false);
-        }
-    }
 
     async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -115,25 +201,23 @@ export function SubmissionModerationForm({ submission, savedAnime, onSaved }: Su
         setBusy(true);
         setError(undefined);
         try {
-            const review = {
-                submissionId: submission.id,
-                ...(moderatorChanged ? { moderatorId } : {}),
-                ...(notesChanged ? { moderatorNotes: notes.trim() || null } : {}),
-                ...(statusChanged ? { status } : {}),
-            };
-
-            if (isArtist) {
-                await saveArtistReview({ variables: { input: review } });
-            } else {
-                await saveReview({ variables: { id: animeChanged ? anime?.id : undefined, input: review } });
-            }
+            await SAVE_REVIEW[submission.type](
+                {
+                    submissionId: submission.id,
+                    ...(moderatorChanged ? { moderatorId } : {}),
+                    ...(notesChanged ? { moderatorNotes: notes.trim() || null } : {}),
+                    ...(statusChanged ? { status } : {}),
+                },
+                linkedId,
+            );
 
             const saved = await onSaved();
             if (saved) {
                 setModeratorId(saved.moderator?.id ?? null);
                 setNotes(saved.moderatorNotes ?? "");
                 setStatus(saved.status);
-                setSelectedAnime(undefined);
+                setLinkedId(undefined);
+                setLinkKey((key) => key + 1);
             }
             dispatchToast(
                 `submission-review-${submission.id}`,
@@ -150,42 +234,14 @@ export function SubmissionModerationForm({ submission, savedAnime, onSaved }: Su
         <Column as="form" onSubmit={(event) => void handleSubmit(event)} style={{ "--gap": "20px" }}>
             <Text variant="h2">Moderation</Text>
 
-            {isArtist ? (
-                <Column style={{ "--gap": "8px" }}>
-                    <Text>Linked artist</Text>
-                    {submission.artist ? (
-                        <ArtistSummaryCard artist={submission.artist} />
-                    ) : (
-                        <Text color="text-muted">Unlinked</Text>
-                    )}
-                </Column>
-            ) : (
-                <Column style={{ "--gap": "8px" }}>
-                    <Row style={{ "--align-items": "center", "--justify-content": "space-between", "--gap": "8px" }}>
-                        <Text>Linked anime</Text>
-                        <Text as="button" type="button" link disabled={busy} onClick={() => setSearchingAnime(true)}>
-                            {anime ? "Change anime" : "Attach anime"}
-                        </Text>
-                    </Row>
-                    {anime ? <AnimeSummaryCard anime={anime} /> : <Text color="text-muted">Unlinked</Text>}
-                    {canUseSavedAnime && (
-                        <Button type="button" disabled={busy} onClick={selectSavedAnime}>
-                            Use saved anime
-                        </Button>
-                    )}
-                    {animeChanged && (
-                        <Text
-                            as="button"
-                            type="button"
-                            link
-                            disabled={busy}
-                            onClick={() => setSelectedAnime(undefined)}
-                        >
-                            Reset anime
-                        </Text>
-                    )}
-                </Column>
-            )}
+            <LinkField
+                key={linkKey}
+                submission={submission}
+                savedRecord={savedAnime}
+                disabled={busy}
+                onChange={setLinkedId}
+                onError={setError}
+            />
 
             <Column style={{ "--gap": "8px" }}>
                 <Row style={{ "--align-items": "center", "--justify-content": "space-between", "--gap": "8px" }}>
@@ -258,21 +314,6 @@ export function SubmissionModerationForm({ submission, savedAnime, onSaved }: Su
                 <Text role="alert" color="text-warning">
                     {error}
                 </Text>
-            )}
-
-            {searchingAnime && (
-                <EntitySearchModal
-                    title="Search anime"
-                    search={searchAnime}
-                    getKey={(item) => item.id}
-                    getLabel={(item) => item.title.romaji}
-                    renderResult={(item) => <AnimeSummaryCard anime={item} />}
-                    onSelect={(item) => {
-                        setSelectedAnime(item);
-                        setSearchingAnime(false);
-                    }}
-                    onClose={() => setSearchingAnime(false)}
-                />
             )}
         </Column>
     );

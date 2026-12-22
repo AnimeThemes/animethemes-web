@@ -8,6 +8,7 @@ export const submissionStatusLabels: Record<SubmissionStatus, string> = {
     REJECTED: "Rejected",
     PARTIALLY_ACCEPTED: "Partially accepted",
     ACCEPTED: "Accepted",
+    LOCKED: "Locked",
 };
 
 const statusColors: Record<SubmissionStatus, keyof typeof theme.colors> = {
@@ -15,6 +16,7 @@ const statusColors: Record<SubmissionStatus, keyof typeof theme.colors> = {
     REJECTED: "text-warning",
     PARTIALLY_ACCEPTED: "text-primary",
     ACCEPTED: "text-primary",
+    LOCKED: "text-muted",
 };
 
 const StyledBadge = styled.span<{ $status: SubmissionStatus }>`

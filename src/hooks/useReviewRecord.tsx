@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 
 import { Toast } from "@/components/toast/Toast";
 import { useToasts } from "@/context/toastContext";
-import { saveContent, type SaveOperation } from "@/lib/client/content";
+import { deleteSubmissionChange, saveContent, type SaveOperation } from "@/lib/client/content";
 import { toThemeSlug } from "@/utils/createSlug";
 import { getErrorMessage } from "@/utils/errorHandling";
 import {
@@ -19,8 +19,10 @@ import {
 
 export interface ReviewSaveProps {
     readOnly: boolean;
+    submissionId?: number;
     onBeforeSave: () => Promise<void>;
     onSaved: (key: string, id: number, values: ReviewValues) => Promise<void>;
+    onDeleted?: () => Promise<unknown>;
 }
 
 export interface ReviewRecordProps extends ReviewSaveProps {
@@ -66,11 +68,48 @@ function buildInput(record: ReviewRecord, values: ReviewValues) {
     return { ...record.createInput, ...input };
 }
 
+function buildDraftInput(record: ReviewRecord, values: ReviewValues, edits: ReviewValues, submissionId: number) {
+    const partial = record.draftInput?.comparisonId === undefined;
+    const input: Record<string, ReviewValue | ReviewValues> = {};
+
+    for (const field of record.fields) {
+        const edited = Object.hasOwn(edits, field.path);
+        if (partial && !edited) continue;
+
+        if (field.relation) {
+            const draftPath = field.path.replace(/Id$/, "SubmissionId");
+            const keepsDraft = !!field.draftChoice && !edited;
+
+            input[field.path] = keepsDraft ? (field.proposedChoice?.id ?? null) : normalValue(values[field.path]);
+            input[draftPath] = keepsDraft ? field.draftChoice!.id : null;
+            continue;
+        }
+
+        const [key, nested] = field.path.split(".");
+        const value = normalValue(values[field.path]);
+        if (nested) {
+            input[key] = { ...(input[key] as ReviewValues | undefined), [nested]: value };
+        } else {
+            input[key] = value;
+        }
+    }
+
+    return { ...input, ...record.draftInput, submissionId };
+}
+
 function normalizeValues(values: ReviewValues): ReviewValues {
     return Object.fromEntries(Object.entries(values).map(([path, value]) => [path, normalValue(value)]));
 }
 
-export function useReviewRecord({ record, saved, readOnly, onBeforeSave, onSaved }: ReviewRecordProps) {
+export function useReviewRecord({
+    record,
+    saved,
+    readOnly,
+    submissionId,
+    onBeforeSave,
+    onSaved,
+    onDeleted,
+}: ReviewRecordProps) {
     const [edits, setEdits] = useState<ReviewValues>({});
     const [selections, setSelections] = useState<ReviewSelections>({});
     const [busy, setBusy] = useState(false);
@@ -94,17 +133,29 @@ export function useReviewRecord({ record, saved, readOnly, onBeforeSave, onSaved
         }),
     );
 
+    const isDraft = submissionId !== undefined;
     const isNew = record.publishedId === undefined;
-    const dirty =
-        isNew || record.fields.some((field) => normalValue(values[field.path]) !== normalValue(field.current));
-    const missingRequired = record.fields.some((field) => field.required && normalValue(values[field.path]) === null);
+    const dirty = isDraft
+        ? record.fields.some(
+              (field) => isEdited(field.path) && normalValue(edits[field.path]) !== normalValue(initialValue(field)),
+          )
+        : isNew || record.fields.some((field) => normalValue(values[field.path]) !== normalValue(field.current));
+    const missingRequired = record.fields.some(
+        (field) =>
+            field.required &&
+            normalValue(values[field.path]) === null &&
+            !(isDraft && field.draftChoice && !isEdited(field.path)),
+    );
     const pendingDrafts = record.fields.filter((field) => field.pendingDraft && !savedMatches && !isEdited(field.path));
-    const waitingReason =
-        record.blockedReason ??
-        (pendingDrafts.length > 0
-            ? `Save or select the related records first: ${pendingDrafts.map((field) => field.label).join(", ")}.`
-            : undefined);
-    const canSave = !readOnly && !busy && !waitingReason && !missingRequired && dirty;
+    const waitingReason = isDraft
+        ? undefined
+        : (record.blockedReason ??
+          (pendingDrafts.length > 0
+              ? `Save or select the related records first: ${pendingDrafts.map((field) => field.label).join(", ")}.`
+              : undefined));
+    const canSave =
+        !readOnly && !busy && !waitingReason && !missingRequired && dirty && (!isDraft || !!record.draftInput);
+    const canDelete = isDraft && !readOnly && !busy && record.comparisonId !== undefined;
 
     function withThemeSlug(changes: ReviewValues, nextSelections: ReviewSelections): ReviewValues {
         const groupField = record.fields.find((field) => field.path === "groupId");
@@ -160,11 +211,40 @@ export function useReviewRecord({ record, saved, readOnly, onBeforeSave, onSaved
         setError(undefined);
         try {
             await onBeforeSave();
-            const id = await saveContent(saveOperations[record.kind], record.publishedId, buildInput(record, values));
+            const id = isDraft
+                ? await saveContent(
+                      saveOperations[record.kind],
+                      undefined,
+                      buildDraftInput(record, values, edits, submissionId),
+                  )
+                : await saveContent(saveOperations[record.kind], record.publishedId, buildInput(record, values));
             await onSaved(record.key, id, normalizeValues(values));
+            if (isDraft) {
+                setEdits({});
+                setSelections({});
+            }
             dispatchToast(`review-${record.key}`, <Toast>{record.title} saved.</Toast>);
         } catch (error) {
             setError(getErrorMessage(error, "Unable to save the record."));
+        } finally {
+            saving.current = false;
+            setBusy(false);
+        }
+    }
+
+    async function remove() {
+        if (!canDelete || saving.current || record.comparisonId === undefined) return;
+
+        saving.current = true;
+        setBusy(true);
+        setError(undefined);
+        try {
+            await onBeforeSave();
+            await deleteSubmissionChange(record.comparisonId);
+            dispatchToast(`review-delete-${record.key}`, <Toast>{record.title} removed.</Toast>);
+            await onDeleted?.();
+        } catch (error) {
+            setError(getErrorMessage(error, "Unable to remove the change."));
         } finally {
             saving.current = false;
             setBusy(false);
@@ -184,8 +264,10 @@ export function useReviewRecord({ record, saved, readOnly, onBeforeSave, onSaved
         waitingReason,
         missingRequired,
         canSave,
+        canDelete,
         update,
         save,
+        remove,
     };
 }
 

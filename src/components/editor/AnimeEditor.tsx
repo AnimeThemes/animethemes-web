@@ -31,6 +31,7 @@ import { client } from "@/graphql/client";
 import { graphql } from "@/graphql/generated";
 import type { AnimeEditorTargetQuery } from "@/graphql/generated/graphql";
 import useAuth from "@/hooks/useAuth";
+import useSubmissionAppend from "@/hooks/useSubmissionAppend";
 import useUnsavedChanges from "@/hooks/useUnsavedChanges";
 import { type ContentDeletion, type DeletableKind, deleteContents } from "@/lib/client/content";
 import {
@@ -40,6 +41,7 @@ import {
     type ContentStep,
     type EditableEntity,
     saveAnimeEditor,
+    type SubmissionTarget,
     type UpsertProgress,
 } from "@/lib/client/editorUpserts";
 import { searchSeries, searchStudios } from "@/lib/client/search";
@@ -250,8 +252,9 @@ export function AnimeEditorPage({ slug }: { slug?: string }) {
         ANIME_EDITOR_TARGET_QUERY,
         me && canOpenEditor && slug ? { variables: { slug }, fetchPolicy: "no-cache" } : skipToken,
     );
+    const append = useSubmissionAppend("ANIME", data?.anime?.id);
 
-    if (!router.isReady || (!me && isLoading) || loading) {
+    if (!router.isReady || (!me && isLoading) || loading || append.loading) {
         return <Text role="status">Loading form…</Text>;
     }
 
@@ -277,25 +280,66 @@ export function AnimeEditorPage({ slug }: { slug?: string }) {
         return <Text role="alert">{error.message}</Text>;
     }
 
-    if (!slug) {
-        return <AnimeEditor key={`new:${me.id}`} isModerator={isModerator} />;
-    }
-
-    if (!data?.anime) {
+    if (slug && !data?.anime) {
         return <Text role="alert">Anime not found.</Text>;
     }
 
+    if (append.error) {
+        return (
+            <Card $color="text-warning">
+                <Text role="alert">{append.error}</Text>
+            </Card>
+        );
+    }
+
+    const submission = append.submission && { id: append.submission.id };
+
+    if (!data?.anime) {
+        const draft = append.submission?.animeSubmission;
+
+        return (
+            <AnimeEditor
+                key={`new:${me.id}`}
+                isModerator={isModerator}
+                submission={submission}
+                initialAnime={
+                    draft
+                        ? {
+                              title: {
+                                  romaji: draft.title.romaji ?? "",
+                                  english: draft.title.english ?? null,
+                                  native: draft.title.native ?? null,
+                              },
+                              slug: draft.slug ?? "",
+                              season: draft.season ?? null,
+                              year: draft.year ?? null,
+                              format: draft.format ?? null,
+                              synopsis: draft.synopsis ?? null,
+                          }
+                        : undefined
+                }
+            />
+        );
+    }
+
     return (
-        <AnimeEditor key={`${data.anime.id}:${me.id}`} target={toAnimeTarget(data.anime)} isModerator={isModerator} />
+        <AnimeEditor
+            key={`${data.anime.id}:${me.id}`}
+            target={toAnimeTarget(data.anime)}
+            isModerator={isModerator}
+            submission={submission}
+        />
     );
 }
 
 interface AnimeEditorProps {
     target?: AnimeTarget;
     isModerator: boolean;
+    submission?: SubmissionTarget;
+    initialAnime?: AnimeFormFields;
 }
 
-function AnimeEditor({ target, isModerator }: AnimeEditorProps) {
+function AnimeEditor({ target, isModerator, submission, initialAnime }: AnimeEditorProps) {
     const router = useRouter();
     const progress = useRef<UpsertProgress>(new Map());
     const completedDeletes = useRef(new Set<string>());
@@ -311,7 +355,7 @@ function AnimeEditor({ target, isModerator }: AnimeEditorProps) {
     const [pendingSteps, setPendingSteps] = useState<Array<ContentStep>>();
     const [deletions, setDeletions] = useState<Array<ContentDeletion>>([]);
     const [activeTab, setActiveTab] = useState<Tab>("general");
-    const [anime, setAnime] = useState<AnimeFormFields>(target?.draft.anime ?? EMPTY_ANIME);
+    const [anime, setAnime] = useState<AnimeFormFields>(target?.draft.anime ?? initialAnime ?? EMPTY_ANIME);
     const [themes, setThemes] = useState<Array<ThemeFields>>(target?.draft.themes ?? []);
     const [synonyms, setSynonyms] = useState<Array<SynonymsFormFields>>(target?.draft.synonyms ?? []);
     const [resources, setResources] = useState<Array<ResourceFormFields>>(target?.draft.resources ?? []);
@@ -418,7 +462,7 @@ function AnimeEditor({ target, isModerator }: AnimeEditorProps) {
 
             steps ??= buildAnimeUpserts(draft, target, isSubmission, sources);
 
-            const id = await saveAnimeEditor(steps, progress.current, isSubmission);
+            const id = await saveAnimeEditor(steps, progress.current, isSubmission, submission);
 
             if (!isSubmission) {
                 await deleteContents(pendingDeletes, completedDeletes.current);
@@ -428,7 +472,12 @@ function AnimeEditor({ target, isModerator }: AnimeEditorProps) {
             setSaved(true);
 
             if (isSubmission) {
-                dispatchToast(`submission-${id}`, <Toast>Submission #{id} sent for review.</Toast>);
+                dispatchToast(
+                    `submission-${id}`,
+                    <Toast>
+                        Submission #{id} {submission ? "updated" : "sent for review"}.
+                    </Toast>,
+                );
                 setLink({ href: `/submissions/${id}`, label: "View submission" });
                 return;
             }
@@ -489,7 +538,7 @@ function AnimeEditor({ target, isModerator }: AnimeEditorProps) {
                 </>
             }
         >
-            {!isModerator && (
+            {!isModerator && !submission && (
                 <FormSection>
                     <FormSectionTitle as="label" htmlFor="submission-sources">
                         Sources
@@ -634,7 +683,7 @@ function AnimeEditor({ target, isModerator }: AnimeEditorProps) {
                     />
                 </FormSection>
             )}
-            {activeTab === "submissions" && target && <SubmissionList animeId={target.id} />}
+            {activeTab === "submissions" && target && <SubmissionList target={{ type: "ANIME", id: target.id }} />}
         </EditorLayout>
     );
 }

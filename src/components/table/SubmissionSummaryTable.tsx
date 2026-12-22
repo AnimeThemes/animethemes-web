@@ -5,6 +5,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeadCell, TableRow } from 
 import { MultilineText } from "@/components/text/MultilineText";
 import { Text } from "@/components/text/Text";
 import { graphql } from "@/graphql/generated";
+import type { SubmissionListDetailsQuery, SubmissionType } from "@/graphql/generated/graphql";
 
 const SUBMISSION_DETAILS_QUERY = graphql(`
     query SubmissionListDetails($id: Int!) {
@@ -15,35 +16,66 @@ const SUBMISSION_DETAILS_QUERY = graphql(`
             sources
             moderatorNotes
             synonyms {
+                id
                 __typename
             }
             resources {
+                id
                 __typename
             }
             themes {
+                id
                 __typename
             }
             entries {
+                id
                 __typename
             }
             songStaffs {
+                id
                 __typename
             }
             series {
+                id
                 __typename
             }
             studios {
+                id
                 __typename
             }
             artistMembers {
+                id
                 __typename
             }
             images {
+                id
                 __typename
             }
         }
     }
 `);
+
+type CountedChanges = keyof Omit<
+    NonNullable<SubmissionListDetailsQuery["submission"]>,
+    "__typename" | "id" | "type" | "changedFields" | "sources" | "moderatorNotes" | "images"
+>;
+
+const SUBMISSION_COUNTS: Record<SubmissionType, Array<[label: string, key: CountedChanges]>> = {
+    ANIME: [
+        ["Synonyms", "synonyms"],
+        ["Resources", "resources"],
+        ["Themes", "themes"],
+        ["Entries", "entries"],
+        ["Song staff", "songStaffs"],
+        ["Series", "series"],
+        ["Studios", "studios"],
+    ],
+    ARTIST: [
+        ["Synonyms", "synonyms"],
+        ["Resources", "resources"],
+        ["Members", "artistMembers"],
+    ],
+};
 
 export function SubmissionSummaryTable({ id }: { id: number }) {
     const { data, loading, error } = useQuery(SUBMISSION_DETAILS_QUERY, {
@@ -66,26 +98,11 @@ export function SubmissionSummaryTable({ id }: { id: number }) {
         );
     if (!submission) return null;
 
-    const counts =
-        submission.type === "ARTIST"
-            ? [
-                  ["Changed fields", submission.changedFields.length],
-                  ["Synonyms", submission.synonyms.length],
-                  ["Resources", submission.resources.length],
-                  ["Members", submission.artistMembers.length],
-                  ["Images", submission.images.length],
-              ]
-            : [
-                  ["Changed fields", submission.changedFields.length],
-                  ["Synonyms", submission.synonyms.length],
-                  ["Resources", submission.resources.length],
-                  ["Themes", submission.themes.length],
-                  ["Entries", submission.entries.length],
-                  ["Song staff", submission.songStaffs.length],
-                  ["Series", submission.series.length],
-                  ["Studios", submission.studios.length],
-                  ["Images", submission.images.length],
-              ];
+    const counts = [
+        ["Changed fields", submission.changedFields.length],
+        ...SUBMISSION_COUNTS[submission.type].map(([label, key]) => [label, submission[key].length] as const),
+        ["Images", submission.images.length],
+    ];
 
     return (
         <>
