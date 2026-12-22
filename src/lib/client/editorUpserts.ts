@@ -404,8 +404,8 @@ function buildAnimeSteps(draft: AnimeDraft, animeId: number | undefined, isSubmi
             const fields = {
                 artistId: artistReference(staff.artist),
                 memberId: staff.member ? artistReference(staff.member) : null,
-                alias: staff.alias?.trim(),
-                as: staff.as?.trim(),
+                alias: staff.alias?.trim() || null,
+                as: staff.as?.trim() || null,
                 memberAlias: staff.member ? staff.memberAlias?.trim() || null : null,
                 memberAs: staff.member ? staff.memberAs?.trim() || null : null,
                 role: staff.role.trim(),
@@ -416,8 +416,8 @@ function buildAnimeSteps(draft: AnimeDraft, animeId: number | undefined, isSubmi
                 ? changedFields(fields, {
                       artistId: original.artist?.id,
                       memberId: original.member?.id ?? null,
-                      alias: original.alias?.trim(),
-                      as: original.as?.trim(),
+                      alias: original.alias?.trim() || null,
+                      as: original.as?.trim() || null,
                       memberAlias: original.member ? original.memberAlias?.trim() || null : null,
                       memberAs: original.member ? original.memberAs?.trim() || null : null,
                       role: original.role.trim(),

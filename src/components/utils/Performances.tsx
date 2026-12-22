@@ -66,7 +66,7 @@ interface ArtistNameProps {
 }
 
 export function getDisplayedArtistName({ alias, artist, as }: ArtistNameProps) {
-    const artistName = alias ?? artist.name.main;
+    const artistName = alias || artist.name.main;
 
     if (as) {
         return `${as} (CV: ${artistName})`;
