@@ -11,6 +11,7 @@ import { Busy } from "@/components/utils/Busy";
 import { useToasts } from "@/context/toastContext";
 import { graphql } from "@/graphql/generated";
 import type { ImageableType } from "@/graphql/generated/graphql";
+import { deleteSubmissionChange } from "@/lib/client/content";
 import { getErrorMessage } from "@/utils/errorHandling";
 import type { ReviewProgress, ReviewSubmission } from "@/utils/submissionReview";
 
@@ -77,15 +78,18 @@ function ImageReviewItem({
     comparison,
     target,
     readOnly,
+    canRemove,
     onPublished,
 }: {
     comparison: ImageComparison;
     target: ImageTarget;
     readOnly: boolean;
+    canRemove: boolean;
     onPublished: () => Promise<unknown>;
 }) {
     const { dispatchToast } = useToasts();
     const [publish, { loading }] = useMutation(PUBLISH_IMAGE_SUBMISSION_MUTATION);
+    const [removing, setRemoving] = useState(false);
     const [error, setError] = useState<string>();
     const draft = comparison.submission.imageSubmission;
     const link = comparison.image?.link ?? draft?.link;
@@ -103,6 +107,20 @@ function ImageReviewItem({
         }
     }
 
+    async function handleRemove() {
+        setRemoving(true);
+        setError(undefined);
+        try {
+            await deleteSubmissionChange(comparison.id);
+            dispatchToast(`image-remove-${comparison.id}`, <Toast>Image removed.</Toast>);
+            await onPublished();
+        } catch (error) {
+            setError(getErrorMessage(error, "Unable to remove the image."));
+        } finally {
+            setRemoving(false);
+        }
+    }
+
     return (
         <Column style={{ "--gap": "8px" }}>
             {link ? (
@@ -117,6 +135,10 @@ function ImageReviewItem({
                 <Text variant="small" color="text-primary">
                     Published
                 </Text>
+            ) : canRemove ? (
+                <Button type="button" variant="silent" disabled={removing} onClick={() => void handleRemove()}>
+                    <Busy isBusy={removing}>Remove</Busy>
+                </Button>
             ) : readOnly ? (
                 <Text variant="small" color="text-muted">
                     Pending
@@ -152,6 +174,7 @@ interface SubmissionImageReviewProps {
     progress: ReviewProgress;
     animeId?: number;
     readOnly: boolean;
+    canRemove?: boolean;
     onPublished: () => Promise<unknown>;
 }
 
@@ -160,6 +183,7 @@ export function SubmissionImageEditor({
     progress,
     animeId,
     readOnly,
+    canRemove = false,
     onPublished,
 }: SubmissionImageReviewProps) {
     if (!submission.images.length) return null;
@@ -176,6 +200,7 @@ export function SubmissionImageEditor({
                         comparison={comparison}
                         target={resolveTarget(comparison, progress, animeId)}
                         readOnly={readOnly}
+                        canRemove={canRemove}
                         onPublished={onPublished}
                     />
                 ))}

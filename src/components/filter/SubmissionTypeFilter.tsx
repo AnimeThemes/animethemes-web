@@ -1,5 +1,6 @@
 import { Listbox, ListboxOption } from "@/components/listbox/Listbox";
 import type { SubmissionType } from "@/graphql/generated/graphql";
+import { SUBMISSION_TYPE_LIST } from "@/utils/submissionTypes";
 
 interface SubmissionTypeFilterProps {
     value: SubmissionType | null;
@@ -16,8 +17,11 @@ export function SubmissionTypeFilter({ value, onChange }: SubmissionTypeFilterPr
             resettable
         >
             <ListboxOption value={null}>All Types</ListboxOption>
-            <ListboxOption value="ANIME">Anime</ListboxOption>
-            <ListboxOption value="ARTIST">Artist</ListboxOption>
+            {SUBMISSION_TYPE_LIST.map(([type, { label }]) => (
+                <ListboxOption key={type} value={type}>
+                    {label}
+                </ListboxOption>
+            ))}
         </Listbox>
     );
 }

@@ -9,7 +9,7 @@ import { ArtistPicker } from "@/components/picker/ArtistPicker";
 import { SubmissionList } from "@/components/submission/SubmissionList";
 import { Toast } from "@/components/toast/Toast";
 import { useToasts } from "@/context/toastContext";
-import { saveArtistEditor, type UpsertProgress } from "@/lib/client/editorUpserts";
+import { saveArtistEditor, type SubmissionTarget, type UpsertProgress } from "@/lib/client/editorUpserts";
 import { searchArtists } from "@/lib/client/search";
 import { getErrorMessage } from "@/utils/errorHandling";
 
@@ -25,7 +25,13 @@ const TABS = [
 
 type Tab = (typeof TABS)[number]["key"];
 
-export function ArtistEditor({ target, isModerator }: { target: EditableArtist; isModerator: boolean }) {
+interface ArtistEditorProps {
+    target: EditableArtist;
+    isModerator: boolean;
+    submission?: SubmissionTarget;
+}
+
+export function ArtistEditor({ target, isModerator, submission }: ArtistEditorProps) {
     const router = useRouter();
     const progress = useRef<UpsertProgress>(new Map());
     const completedDeletes = useRef(new Set<string>());
@@ -79,7 +85,7 @@ export function ArtistEditor({ target, isModerator }: { target: EditableArtist; 
         setError(undefined);
 
         try {
-            if (!isModerator && !sources.trim()) {
+            if (!isModerator && !submission && !sources.trim()) {
                 throw new Error("Enter the sources supporting your submission.");
             }
 
@@ -90,12 +96,18 @@ export function ArtistEditor({ target, isModerator }: { target: EditableArtist; 
                 completedDeletes.current,
                 !isModerator,
                 sources,
+                submission,
             );
 
             setSaved(true);
 
             if (!isModerator) {
-                dispatchToast(`submission-${id}`, <Toast>Submission #{id} sent for review.</Toast>);
+                dispatchToast(
+                    `submission-${id}`,
+                    <Toast>
+                        Submission #{id} {submission ? "updated" : "sent for review"}.
+                    </Toast>,
+                );
                 setLink({ href: `/submissions/${id}`, label: "View submission" });
                 return;
             }
@@ -127,10 +139,10 @@ export function ArtistEditor({ target, isModerator }: { target: EditableArtist; 
             sidebar={<DeleteContentButton kind="artist" id={target.id} title={target.name.main} disabled={busy} />}
         >
             {activeTab === "submissions" ? (
-                <SubmissionList artistId={target.id} />
+                <SubmissionList target={{ type: "ARTIST", id: target.id }} />
             ) : (
                 <>
-                    {!isModerator && (
+                    {!isModerator && !submission && (
                         <FormSection>
                             <FormSectionTitle as="label" htmlFor="artist-submission-sources">
                                 Sources

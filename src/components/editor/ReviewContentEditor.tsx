@@ -82,7 +82,7 @@ export function ReviewContentEditor({ plan, progress, extraSections = [], ...pro
     );
     const previousSection = sections[activeIndex - 1];
     const nextSection = sections[activeIndex + 1];
-    const rootUnsaved = !props.readOnly && plan.root.publishedId === undefined;
+    const rootUnsaved = !props.readOnly && props.submissionId === undefined && plan.root.publishedId === undefined;
 
     function selectSection(key: string) {
         setActiveKey(key);
@@ -154,7 +154,7 @@ interface ReviewSectionContentProps extends ReviewSaveProps {
 }
 
 function ReviewSectionContent({ section, progress, ...props }: ReviewSectionContentProps) {
-    const isAssociation = section.key === "series" || section.key === "studios";
+    const isAssociation = props.submissionId === undefined && (section.key === "series" || section.key === "studios");
 
     return section.groups.map((group) => (
         <Column key={group.label} style={{ "--gap": "12px" }}>

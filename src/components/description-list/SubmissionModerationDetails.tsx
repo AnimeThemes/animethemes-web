@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 
 import { Column } from "@/components/box/Flex";
-import { AnimeSummaryCard } from "@/components/card/AnimeSummaryCard";
-import { ArtistSummaryCard } from "@/components/card/ArtistSummaryCard";
+import { SubmissionEntityCard } from "@/components/submission/SubmissionEntityCard";
 import { SubmissionStatusBadge } from "@/components/tag/SubmissionStatusBadge";
 import { MultilineText } from "@/components/text/MultilineText";
 import { Text } from "@/components/text/Text";
 import type { ReviewSubmission } from "@/utils/submissionReview";
+import { SUBMISSION_TYPES } from "@/utils/submissionTypes";
 
 function DetailItem({ label, children }: { label: string; children: ReactNode }) {
     return (
@@ -19,22 +19,23 @@ function DetailItem({ label, children }: { label: string; children: ReactNode })
     );
 }
 
-export function SubmissionModerationDetails({ submission }: { submission: ReviewSubmission }) {
+interface SubmissionModerationDetailsProps {
+    submission: ReviewSubmission;
+    canModerate: boolean;
+}
+
+export function SubmissionModerationDetails({ submission, canModerate }: SubmissionModerationDetailsProps) {
     return (
         <Column style={{ "--gap": "20px" }}>
             <Text variant="h2">Moderation</Text>
-            {submission.type === "ARTIST" ? (
-                <DetailItem label="Linked artist">
-                    {submission.artist ? <ArtistSummaryCard artist={submission.artist} /> : <Text>Unlinked</Text>}
-                </DetailItem>
-            ) : (
-                <DetailItem label="Linked anime">
-                    {submission.anime ? <AnimeSummaryCard anime={submission.anime} /> : <Text>Unlinked</Text>}
+            <DetailItem label={`Linked ${SUBMISSION_TYPES[submission.type].label.toLowerCase()}`}>
+                <SubmissionEntityCard submission={submission} />
+            </DetailItem>
+            {canModerate && (
+                <DetailItem label="Assigned moderator">
+                    <Text>{submission.moderator?.name || "Unassigned"}</Text>
                 </DetailItem>
             )}
-            <DetailItem label="Assigned moderator">
-                <Text>{submission.moderator?.name || "Unassigned"}</Text>
-            </DetailItem>
             <DetailItem label="Status">
                 <SubmissionStatusBadge status={submission.status} />
             </DetailItem>
@@ -45,8 +46,10 @@ export function SubmissionModerationDetails({ submission }: { submission: Review
             </DetailItem>
             <Text variant="small" color="text-muted">
                 {submission.status === "PENDING"
-                    ? "This submission is read-only for you."
-                    : "This submission is closed and can only be viewed."}
+                    ? "You can edit your changes until a moderator locks or reviews the submission."
+                    : submission.status === "LOCKED"
+                      ? "This submission is locked while a moderator reviews it."
+                      : "This submission is closed and can only be viewed."}
             </Text>
         </Column>
     );

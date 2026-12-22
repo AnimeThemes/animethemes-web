@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type SubmitEvent, useState } from "react";
 import styled from "styled-components";
 import Link from "next/link";
 import { useRouter } from "next/router";
@@ -8,25 +8,39 @@ import { faArrowLeft } from "@fortawesome/free-solid-svg-icons";
 
 import { LoginGate } from "@/components/auth/LoginGate";
 import { Column, Row } from "@/components/box/Flex";
+import { Button } from "@/components/button/Button";
 import { Card } from "@/components/card/Card";
 import { SubmissionModerationDetails } from "@/components/description-list/SubmissionModerationDetails";
 import { ReviewContentEditor } from "@/components/editor/ReviewContentEditor";
 import { SubmissionImageEditor } from "@/components/editor/SubmissionImageEditor";
 import { SubmissionModerationForm } from "@/components/form/SubmissionModerationForm";
+import { TextArea } from "@/components/form/TextArea";
 import { Icon } from "@/components/icon/Icon";
 import { SEO } from "@/components/seo/SEO";
 import { SubmissionStatusBadge } from "@/components/tag/SubmissionStatusBadge";
 import { MultilineText } from "@/components/text/MultilineText";
 import { Text } from "@/components/text/Text";
+import { Toast } from "@/components/toast/Toast";
+import { Busy } from "@/components/utils/Busy";
+import { useToasts } from "@/context/toastContext";
 import { graphql } from "@/graphql/generated";
+import type { SubmissionStatus } from "@/graphql/generated/graphql";
 import useAuth from "@/hooks/useAuth";
+import { saveContent } from "@/lib/client/content";
+import { getErrorMessage } from "@/utils/errorHandling";
 import {
     buildSubmissionReview,
-    getSubmissionTitle,
     keepAnimeIndependentProgress,
     type ReviewProgress,
+    type ReviewSubmission,
     type ReviewValues,
 } from "@/utils/submissionReview";
+import {
+    getSubmissionEditorHref,
+    getSubmissionEntity,
+    getSubmissionTitle,
+    SUBMISSION_TYPES,
+} from "@/utils/submissionTypes";
 
 const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
     query SubmissionReview($id: Int!) {
@@ -92,6 +106,7 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                 }
             }
             themes {
+                id
                 theme {
                     id
                     slug
@@ -147,6 +162,7 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                 }
             }
             entries {
+                id
                 theme {
                     id
                     slug
@@ -176,6 +192,7 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                 }
             }
             songStaffs {
+                id
                 songStaff {
                     id
                     role
@@ -277,6 +294,7 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                 }
             }
             themeStaffs {
+                id
                 theme {
                     id
                     slug
@@ -328,6 +346,7 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                 }
             }
             artistMembers {
+                id
                 artistMember {
                     id
                     alias
@@ -402,6 +421,7 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                 }
             }
             series {
+                id
                 animeSeries {
                     id
                     series {
@@ -431,6 +451,7 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                 }
             }
             studios {
+                id
                 animeStudio {
                     id
                     studio {
@@ -456,6 +477,7 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                 }
             }
             images {
+                id
                 image {
                     id
                     link
@@ -489,6 +511,7 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                 }
             }
             synonyms {
+                id
                 synonym {
                     id
                     text
@@ -516,6 +539,7 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                 }
             }
             resources {
+                id
                 resource {
                     id
                     link
@@ -625,7 +649,12 @@ export default function SubmissionReviewPage() {
                     <LoginGate />
                 </Card>
             ) : isValidId ? (
-                <SubmissionReview key={`${id}:${me.id}`} id={id} canModerate={permissions?.isModerator ?? false} />
+                <SubmissionReview
+                    key={`${id}:${me.id}`}
+                    id={id}
+                    userId={me.id}
+                    canModerate={permissions?.isModerator ?? false}
+                />
             ) : (
                 <Text role="alert">Submission not found.</Text>
             )}
@@ -633,7 +662,17 @@ export default function SubmissionReviewPage() {
     );
 }
 
-function SubmissionReview({ id, canModerate }: { id: number; canModerate: boolean }) {
+interface SubmissionReviewProps {
+    id: number;
+    userId: number;
+    canModerate: boolean;
+}
+
+function isReviewable(status: SubmissionStatus) {
+    return status === "PENDING" || status === "LOCKED";
+}
+
+function SubmissionReview({ id, userId, canModerate }: SubmissionReviewProps) {
     const [progress, setProgress] = useState<ReviewProgress>({});
     const { data, loading, error, refetch } = useQuery(SUBMISSION_REVIEW_PAGE_QUERY, {
         variables: { id },
@@ -657,9 +696,14 @@ function SubmissionReview({ id, canModerate }: { id: number; canModerate: boolea
     }
 
     const submission = data.submission;
-    const isArtist = submission.type === "ARTIST";
-    const readOnly = !canModerate || submission.status !== "PENDING";
-    const plan = buildSubmissionReview(submission, readOnly ? {} : progress);
+    const definition = SUBMISSION_TYPES[submission.type];
+    const isAnime = submission.type === "ANIME";
+    const canReview = canModerate && isReviewable(submission.status);
+    const canEdit = !canModerate && submission.submitter?.id === userId && submission.status === "PENDING";
+    const readOnly = !canReview && !canEdit;
+    const draftSubmissionId = canEdit ? submission.id : undefined;
+    const plan = buildSubmissionReview(submission, canReview ? progress : {});
+    const appendHref = getSubmissionEditorHref(submission);
 
     async function fetchLatest() {
         return (await refetch()).data?.submission;
@@ -672,23 +716,26 @@ function SubmissionReview({ id, canModerate }: { id: number; canModerate: boolea
 
         const latest = await fetchLatest();
 
-        if (latest?.status !== "PENDING") {
-            throw new Error("Only pending submissions can be edited.");
+        if (!latest || (canEdit ? latest.status !== "PENDING" : !isReviewable(latest.status))) {
+            throw new Error("This submission can no longer be edited.");
         }
     }
 
     async function handleRecordSaved(key: string, id: number, values: ReviewValues) {
-        setProgress((previous) => ({ ...previous, [key]: { id, values } }));
+        if (canReview) {
+            setProgress((previous) => ({ ...previous, [key]: { id, values } }));
+        }
+
         await refetch();
     }
 
     async function handleModerationSaved() {
         const saved = await fetchLatest();
 
-        if (saved && saved.status !== "PENDING") {
+        if (saved && !isReviewable(saved.status)) {
             setProgress({});
         } else if (
-            !isArtist &&
+            isAnime &&
             saved?.anime &&
             plan.root.publishedId !== undefined &&
             saved.anime.id !== plan.root.publishedId
@@ -708,8 +755,8 @@ function SubmissionReview({ id, canModerate }: { id: number; canModerate: boolea
                 <Column style={{ "--gap": "6px" }}>
                     <Text variant="h1">{getSubmissionTitle(submission)}</Text>
                     <Text color="text-muted">
-                        {isArtist ? "Artist" : "Anime"} · {submission.anime || submission.artist ? "Edit" : "New"} ·
-                        Submission #{submission.id} by {submission.submitter?.name || "Unknown"}
+                        {definition.label} · {getSubmissionEntity(submission) ? "Edit" : "New"} · Submission #
+                        {submission.id} by {submission.submitter?.name || "Unknown"}
                     </Text>
                 </Column>
                 <SubmissionStatusBadge status={submission.status} />
@@ -717,20 +764,31 @@ function SubmissionReview({ id, canModerate }: { id: number; canModerate: boolea
             <StyledReviewLayout>
                 <Column style={{ "--gap": "28px" }}>
                     <Card>
-                        <Column style={{ "--gap": "12px" }}>
-                            <Text variant="h2">Sources</Text>
-                            <MultilineText>
-                                {submission.sources || <Text color="text-muted">No sources provided.</Text>}
-                            </MultilineText>
-                        </Column>
+                        {canEdit ? (
+                            <SubmissionSourcesForm
+                                submission={submission}
+                                appendHref={appendHref}
+                                onBeforeSave={ensureEditable}
+                                onSaved={refetch}
+                            />
+                        ) : (
+                            <Column style={{ "--gap": "12px" }}>
+                                <Text variant="h2">Sources</Text>
+                                <MultilineText>
+                                    {submission.sources || <Text color="text-muted">No sources provided.</Text>}
+                                </MultilineText>
+                            </Column>
+                        )}
                     </Card>
                     <ReviewContentEditor
-                        key={`${submission.anime?.id ?? "new"}:${readOnly}`}
+                        key={`${submission.anime?.id ?? "new"}:${readOnly}:${canEdit}`}
                         plan={plan}
                         readOnly={readOnly}
-                        progress={readOnly ? undefined : progress}
+                        submissionId={draftSubmissionId}
+                        progress={canReview ? progress : undefined}
                         onBeforeSave={ensureEditable}
                         onSaved={handleRecordSaved}
+                        onDeleted={refetch}
                         extraSections={
                             submission.images.length
                                 ? [
@@ -742,8 +800,9 @@ function SubmissionReview({ id, canModerate }: { id: number; canModerate: boolea
                                               <SubmissionImageEditor
                                                   submission={submission}
                                                   progress={progress}
-                                                  animeId={isArtist ? undefined : plan.root.publishedId}
-                                                  readOnly={readOnly}
+                                                  animeId={isAnime ? plan.root.publishedId : undefined}
+                                                  readOnly={!canReview}
+                                                  canRemove={canEdit}
                                                   onPublished={refetch}
                                               />
                                           ),
@@ -754,8 +813,8 @@ function SubmissionReview({ id, canModerate }: { id: number; canModerate: boolea
                     />
                 </Column>
                 <StyledModerationPanel>
-                    {readOnly ? (
-                        <SubmissionModerationDetails submission={submission} />
+                    {!canReview ? (
+                        <SubmissionModerationDetails submission={submission} canModerate={canModerate} />
                     ) : (
                         <SubmissionModerationForm
                             submission={submission}
@@ -765,6 +824,77 @@ function SubmissionReview({ id, canModerate }: { id: number; canModerate: boolea
                     )}
                 </StyledModerationPanel>
             </StyledReviewLayout>
+        </Column>
+    );
+}
+
+interface SubmissionSourcesFormProps {
+    submission: ReviewSubmission;
+    appendHref?: string | null;
+    onBeforeSave: () => Promise<void>;
+    onSaved: () => Promise<unknown>;
+}
+
+function SubmissionSourcesForm({ submission, appendHref, onBeforeSave, onSaved }: SubmissionSourcesFormProps) {
+    const [sources, setSources] = useState(submission.sources);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string>();
+    const { dispatchToast } = useToasts();
+    const changed = sources.trim() !== submission.sources.trim();
+
+    async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (busy || !changed) return;
+
+        setBusy(true);
+        setError(undefined);
+        try {
+            if (!sources.trim()) throw new Error("Enter the sources supporting your submission.");
+
+            await onBeforeSave();
+            await saveContent(SUBMISSION_TYPES[submission.type].saveOperation, undefined, {
+                submissionId: submission.id,
+                submissionSources: sources.trim(),
+            });
+            await onSaved();
+            dispatchToast(`submission-sources-${submission.id}`, <Toast>Sources saved.</Toast>);
+        } catch (error) {
+            setError(getErrorMessage(error, "Unable to save the sources."));
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    return (
+        <Column as="form" onSubmit={(event) => void handleSubmit(event)} style={{ "--gap": "12px" }}>
+            <Row $wrap style={{ "--align-items": "center", "--justify-content": "space-between", "--gap": "8px" }}>
+                <Text as="label" variant="h2" htmlFor="submission-sources">
+                    Sources
+                </Text>
+                {appendHref && (
+                    <Text as={Link} href={appendHref} link>
+                        Add changes
+                    </Text>
+                )}
+            </Row>
+            <TextArea
+                id="submission-sources"
+                value={sources}
+                onChange={(event) => setSources(event.target.value)}
+                rows={4}
+                required
+                disabled={busy}
+            />
+            <Row $wrap style={{ "--align-items": "center", "--justify-content": "flex-end", "--gap": "12px" }}>
+                {error && (
+                    <Text role="alert" color="text-warning">
+                        {error}
+                    </Text>
+                )}
+                <Button type="submit" variant="primary" disabled={busy || !changed}>
+                    <Busy isBusy={busy}>Save sources</Busy>
+                </Button>
+            </Row>
         </Column>
     );
 }

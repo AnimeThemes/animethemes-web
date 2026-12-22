@@ -149,6 +149,11 @@ export function ReviewRecordEditor({ record, readOnly, ...props }: ReviewRecordP
                                     {state.waitingReason}
                                 </Text>
                             )}
+                            {state.canDelete && (
+                                <Button type="button" variant="silent" onClick={() => void state.remove()}>
+                                    Remove change
+                                </Button>
+                            )}
                             <Button type="submit" variant="primary" disabled={!state.canSave}>
                                 <Busy isBusy={state.busy}>Save</Busy>
                             </Button>

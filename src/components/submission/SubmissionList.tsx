@@ -23,6 +23,7 @@ import type {
 import useAuth from "@/hooks/useAuth";
 import useInfiniteScroll from "@/hooks/useInfiniteScroll";
 import useModerators from "@/hooks/useModerators";
+import { SUBMISSION_TYPES } from "@/utils/submissionTypes";
 
 const SUBMISSION_LIST_QUERY = graphql(`
     query ModerationSubmissions(
@@ -52,20 +53,13 @@ const submissionSortLabels: Partial<Record<SubmissionSort, string>> = {
 };
 
 interface SubmissionListProps {
-    animeId?: number;
-    artistId?: number;
+    target?: { type: SubmissionType; id: number };
 }
 
-export function SubmissionList({ animeId, artistId }: SubmissionListProps) {
+export function SubmissionList({ target }: SubmissionListProps) {
     const { me } = useAuth();
-    let fixedType: SubmissionType | null = null;
-    if (animeId !== undefined) {
-        fixedType = "ANIME";
-    } else if (artistId !== undefined) {
-        fixedType = "ARTIST";
-    }
     const [selectedType, setSelectedType] = useState<SubmissionType | null>(null);
-    const type = fixedType ?? selectedType;
+    const type = target?.type ?? selectedType;
     const [status, setStatus] = useState<SubmissionStatus | null>(null);
     const [moderatorId, setModeratorId] = useState<number | null>(null);
     const [sort, setSort] = useState<SubmissionSort>("CREATED_AT_DESC");
@@ -76,8 +70,7 @@ export function SubmissionList({ animeId, artistId }: SubmissionListProps) {
     const filter: SubmissionFilterInput = {
         type: type ?? undefined,
         status: status ?? undefined,
-        animeId,
-        artistId,
+        ...(target ? { [SUBMISSION_TYPES[target.type].filterKey]: target.id } : {}),
         moderatorId: moderatorId ?? undefined,
         titleLike: debouncedSearch ? `%${debouncedSearch}%` : undefined,
     };
@@ -97,7 +90,7 @@ export function SubmissionList({ animeId, artistId }: SubmissionListProps) {
                     }}
                 />
                 <Row $wrap style={{ "--gap": "16px", marginLeft: "auto" }}>
-                    {fixedType === null && <SubmissionTypeFilter value={selectedType} onChange={setSelectedType} />}
+                    {!target && <SubmissionTypeFilter value={selectedType} onChange={setSelectedType} />}
                     <Listbox
                         value={status}
                         onValueChange={(value) => setStatus(value as SubmissionStatus | null)}

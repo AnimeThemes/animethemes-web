@@ -194,6 +194,12 @@ const UPLOAD_IMAGE_MUTATION = graphql(`
     }
 `);
 
+const DELETE_SUBMISSION_CHANGE_MUTATION = graphql(`
+    mutation DeleteSubmissionChange($id: Int!) {
+        deleteSubmissionChange(id: $id)
+    }
+`);
+
 export type SaveOperation = keyof typeof SAVE_MUTATIONS;
 export type SaveInput<K extends SaveOperation> = VariablesOf<(typeof SAVE_MUTATIONS)[K]>["input"];
 export type DeletableKind = keyof typeof DELETE_MUTATIONS;
@@ -231,6 +237,18 @@ export async function deleteContent(kind: DeletableKind, id: number) {
 
     if (!data || !Object.values(data).includes(true)) {
         throw new Error(`The server did not delete ${kind} #${id}.`);
+    }
+}
+
+export async function deleteSubmissionChange(id: number) {
+    const { data } = await client.mutate({
+        mutation: DELETE_SUBMISSION_CHANGE_MUTATION,
+        variables: { id },
+        fetchPolicy: "no-cache",
+    });
+
+    if (!data?.deleteSubmissionChange) {
+        throw new Error(`The server did not remove change #${id}.`);
     }
 }
 

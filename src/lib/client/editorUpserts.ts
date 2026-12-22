@@ -97,7 +97,20 @@ const SUBMISSION_COMPARISONS = new Set<ContentStep["operation"]>([
     "saveThemeStaff",
 ]);
 
+const SUBMISSION_DRAFTS = new Set<ContentStep["operation"]>([
+    "saveSong",
+    "saveThemeGroup",
+    "saveArtist",
+    "saveSeries",
+    "saveStudio",
+]);
+
 export const ARTIST_EDITOR_ROOT = "artist-root";
+
+export interface SubmissionTarget {
+    id: number;
+    draftId?: number;
+}
 
 function animeInput(anime: AnimeFormFields) {
     return {
@@ -710,10 +723,13 @@ async function applySteps(
     for (const step of steps) {
         try {
             const resolved = resolveReferences(step.input, progress, isSubmission);
-            const submissionId =
-                isSubmission && SUBMISSION_COMPARISONS.has(step.operation) ? progress.get(rootKey)?.id : undefined;
+            const needsSubmission =
+                isSubmission &&
+                step.key !== rootKey &&
+                (SUBMISSION_COMPARISONS.has(step.operation) || SUBMISSION_DRAFTS.has(step.operation));
+            const submissionId = needsSubmission ? progress.get(rootKey)?.id : undefined;
 
-            if (isSubmission && SUBMISSION_COMPARISONS.has(step.operation) && submissionId === undefined) {
+            if (needsSubmission && submissionId === undefined) {
                 throw new Error("The submission has not been saved.");
             }
 
@@ -746,8 +762,42 @@ async function applySteps(
     }
 }
 
-export async function saveAnimeEditor(steps: Array<ContentStep>, progress: UpsertProgress, isSubmission: boolean) {
-    await applySteps(steps, progress, isSubmission);
+async function appendToSubmission(
+    steps: Array<ContentStep>,
+    progress: UpsertProgress,
+    rootKey: string,
+    target: SubmissionTarget,
+) {
+    const root = steps.find((step) => step.key === rootKey);
+
+    if (root && !progress.has(rootKey)) {
+        const input = Object.fromEntries(Object.entries(root.input).filter(([key]) => key !== "submissionSources"));
+
+        if (hasChanges(input)) {
+            await saveContent(root.operation as SaveOperation, undefined, {
+                ...input,
+                submissionId: target.id,
+                ...(target.draftId === undefined ? {} : { draftId: target.draftId }),
+            });
+        }
+
+        progress.set(rootKey, { id: target.id, publishedId: root.id, input: JSON.stringify(input) });
+    }
+
+    return steps.filter((step) => step.key !== rootKey);
+}
+
+export async function saveAnimeEditor(
+    steps: Array<ContentStep>,
+    progress: UpsertProgress,
+    isSubmission: boolean,
+    target?: SubmissionTarget,
+) {
+    await applySteps(
+        target ? await appendToSubmission(steps, progress, "anime", target) : steps,
+        progress,
+        isSubmission,
+    );
 
     const anime = progress.get("anime");
 
@@ -849,6 +899,7 @@ export async function saveArtistEditor(
     completed: Set<string>,
     isSubmission: boolean,
     sources: string,
+    target?: SubmissionTarget,
 ) {
     const entity = { artist: artist.id };
     const input = changedFields(artistInput(artist), artistInput(original));
@@ -896,7 +947,12 @@ export async function saveArtistEditor(
     steps.push(...imageSteps(artist.images, entity));
     steps.push(...memberSteps(artist, artist.id, newArtistReference(steps), isSubmission));
 
-    await applySteps(steps, progress, isSubmission, ARTIST_EDITOR_ROOT);
+    await applySteps(
+        target ? await appendToSubmission(steps, progress, ARTIST_EDITOR_ROOT, target) : steps,
+        progress,
+        isSubmission,
+        ARTIST_EDITOR_ROOT,
+    );
 
     if (isSubmission) {
         return progress.get(ARTIST_EDITOR_ROOT)?.id;

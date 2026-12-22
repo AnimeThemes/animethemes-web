@@ -2,7 +2,7 @@ import type { ARTIST_SUMMARY_CARD_ARTIST } from "@/components/card/ArtistSummary
 import type { SONG_SUMMARY_CARD_SONG } from "@/components/card/SongSummaryCard";
 import type { STUDIO_SUMMARY_CARD_STUDIO } from "@/components/card/StudioSummaryCard";
 import type { FragmentType } from "@/graphql/generated";
-import type { SubmissionReviewQuery } from "@/graphql/generated/graphql";
+import type { SubmissionReviewQuery, SubmissionType } from "@/graphql/generated/graphql";
 
 export type ReviewSubmission = NonNullable<SubmissionReviewQuery["submission"]>;
 
@@ -68,6 +68,8 @@ export interface ReviewRecord {
     visibleFields?: Array<string>;
     blockedReason?: string;
     createInput?: Record<string, unknown>;
+    comparisonId?: number;
+    draftInput?: Record<string, unknown>;
     themeGroupSlugs?: Record<number, string>;
     pendingThemeGroupSlug?: string | null;
 }
@@ -95,6 +97,12 @@ export interface SubmissionReviewPlan {
     sections: Array<ReviewSection>;
 }
 
+interface ReviewLayout {
+    sections: Array<{ key: string; label: string; groups: Array<string> }>;
+    draftArtist: (kind: "artist" | "member") => [section: string, group: string];
+    member: [section: string, group: string];
+}
+
 const ANIME_SECTIONS = [
     { key: "anime", label: "Anime", groups: ["Anime details", "Synonyms", "Resources"] },
     {
@@ -115,6 +123,19 @@ const ARTIST_SECTIONS = [
     { key: "artist", label: "Artist", groups: ["Artist details"] },
     { key: "members", label: "Members", groups: ["Members", "New artists"] },
 ];
+
+const REVIEW_LAYOUTS: Record<SubmissionType, ReviewLayout> = {
+    ANIME: {
+        sections: ANIME_SECTIONS,
+        draftArtist: () => ["songs", "Artists"],
+        member: ["songs", "Artist members"],
+    },
+    ARTIST: {
+        sections: ARTIST_SECTIONS,
+        draftArtist: (kind) => (kind === "member" ? ["members", "New artists"] : ["artist", "Artist details"]),
+        member: ["members", "Members"],
+    },
+};
 
 type ThemeComparison = ReviewSubmission["themes"][number];
 type ThemeEdge = ThemeComparison["submission"];
@@ -148,20 +169,6 @@ export function getReviewEntityChoice(
     const known = [selected, field.currentChoice, field.proposedChoice, field.resolvedChoice];
 
     return known.find((choice) => choice?.id === value) ?? { id: value, label: `${field.label} #${value}` };
-}
-
-interface SubmissionSubject {
-    type: ReviewSubmission["type"];
-    anime?: { title: { romaji: string | null } } | null;
-    animeSubmission?: { title: { romaji: string | null } } | null;
-    artist?: { name: { main: string | null } } | null;
-    artistSubmission?: { name: { main: string | null } } | null;
-}
-
-export function getSubmissionTitle(submission: SubmissionSubject) {
-    return submission.type === "ARTIST"
-        ? submission.artistSubmission?.name.main || submission.artist?.name.main || "Unnamed artist"
-        : submission.animeSubmission?.title.romaji || submission.anime?.title.romaji || "Untitled anime";
 }
 
 function field(
@@ -216,8 +223,8 @@ function resourceOwner({ entry, submission: edge }: ResourceComparison) {
 }
 
 export function buildSubmissionReview(submission: ReviewSubmission, progress: ReviewProgress): SubmissionReviewPlan {
-    const isArtist = submission.type === "ARTIST";
-    const definitions = isArtist ? ARTIST_SECTIONS : ANIME_SECTIONS;
+    const layout = REVIEW_LAYOUTS[submission.type];
+    const definitions = layout.sections;
     const placements = new Map<string, { section: string; group: string; block: ReviewBlock }>();
     const blocksByRecord = new Map<string, ReviewBlock>();
     const records = new Map<string, ReviewRecord>();
@@ -301,13 +308,15 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
         };
     }
 
-    const root = isArtist ? artistRoot() : animeRoot();
+    const roots: Record<SubmissionType, () => ReviewRecord> = { ANIME: animeRoot, ARTIST: artistRoot };
+    const root = roots[submission.type]();
     const rootSection = definitions[0];
 
     place(rootSection.key, rootSection.groups[0], root.key, root);
 
-    const animeId = isArtist ? undefined : root.publishedId;
-    const waitForAnime = !isArtist && root.publishedId === undefined ? "Save the anime first." : undefined;
+    const isAnime = submission.type === "ANIME";
+    const animeId = isAnime ? root.publishedId : undefined;
+    const waitForAnime = isAnime && root.publishedId === undefined ? "Save the anime first." : undefined;
 
     function animeRoot(): ReviewRecord {
         const current = submission.anime;
@@ -328,6 +337,7 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
             kind: "anime",
             title: "Anime details",
             publishedId: current?.id,
+            draftInput: draft ? {} : undefined,
             ...onlyChangedFields(fields, !!current),
         });
     }
@@ -347,6 +357,7 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
             kind: "artist",
             title: "Artist details",
             publishedId: current?.id,
+            draftInput: draft ? { draftId: draft.id } : undefined,
             ...onlyChangedFields(fields, !!current),
         });
     }
@@ -385,6 +396,7 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
         const record = create({
             key: draftKey("artist", draft.id),
             kind,
+            draftInput: { draftId: draft.id },
             title: `Artist · ${artist?.name.main || draft.name.main || "Unnamed"}`,
             publishedId: artist?.id,
             blockedReason: waitForAnime,
@@ -396,16 +408,9 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
             ],
         });
 
-        if (isArtist) {
-            place(
-                kind === "member" ? "members" : "artist",
-                kind === "member" ? "New artists" : "Artist details",
-                record.key,
-                record,
-            );
-        } else {
-            place("songs", "Artists", record.key, record);
-        }
+        const [section, group] = layout.draftArtist(kind);
+
+        place(section, group, record.key, record);
 
         if (record.publishedId !== undefined) {
             records.set(`artist:${record.publishedId}`, record);
@@ -420,6 +425,7 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
         const record = create({
             key: draftKey("song", draft.id),
             kind: "song",
+            draftInput: { draftId: draft.id },
             title: `Song · ${titled(song ?? draft)?.label}`,
             publishedId: song?.id,
             blockedReason: waitForAnime,
@@ -445,12 +451,14 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
     }
 
     function addThemes() {
-        for (const { theme, submission: edge } of submission.themes) {
+        for (const { id: comparisonId, theme, submission: edge } of submission.themes) {
             const draft = edge.themeSubmission;
             const savedGroup = edge.groupSubmission && progress[draftKey("group", edge.groupSubmission.id)];
             const record = create({
                 key: `theme:${edge.id}`,
                 kind: "theme",
+                comparisonId,
+                draftInput: { comparisonId },
                 title: `Theme · ${theme?.slug || draft?.slug || "New theme"}`,
                 publishedId: theme?.id,
                 blockedReason: waitForAnime,
@@ -501,6 +509,7 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
                 const groupRecord = create({
                     key: draftKey("group", group.id),
                     kind: "group",
+                    draftInput: { draftId: group.id },
                     title: `Group · ${edge.group?.name || group.name || "New group"}`,
                     publishedId: edge.group?.id,
                     blockedReason: waitForAnime,
@@ -534,12 +543,14 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
     }
 
     function addEntries() {
-        for (const { theme, entry, submission: edge } of submission.entries) {
+        for (const { id: comparisonId, theme, entry, submission: edge } of submission.entries) {
             const draft = edge.entrySubmission;
             const parent = themeParent("Entries", theme, edge.themeSubmission);
             const record = create({
                 key: `entry:${edge.id}`,
                 kind: "entry",
+                comparisonId,
+                draftInput: { comparisonId, themeSubmissionId: edge.themeSubmission?.id ?? null },
                 title: `Entry · Version ${entry?.version ?? draft?.version ?? "new"}`,
                 publishedId: entry?.id,
                 blockedReason: parent.blockedReason,
@@ -564,12 +575,14 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
     }
 
     function addThemeStaffs() {
-        for (const { theme, themeStaff: current, submission: edge } of submission.themeStaffs) {
+        for (const { id: comparisonId, theme, themeStaff: current, submission: edge } of submission.themeStaffs) {
             const parent = themeParent("Theme staff", theme, edge.themeSubmission);
             const name = edge.artist?.name.main || edge.artistSubmission?.name.main || current?.artist.name.main;
             const record = create({
                 key: `themeStaff:${edge.id}`,
                 kind: "themeStaff",
+                comparisonId,
+                draftInput: { comparisonId, themeSubmissionId: edge.themeSubmission?.id ?? null },
                 title: `Staff · ${name || "New credit"}`,
                 publishedId: current?.id,
                 blockedReason: parent.blockedReason,
@@ -599,7 +612,7 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
     }
 
     function addSongStaffs() {
-        for (const { songStaff: current, submission: edge } of submission.songStaffs) {
+        for (const { id: comparisonId, songStaff: current, submission: edge } of submission.songStaffs) {
             addDraftSong(edge.song, edge.songSubmission);
 
             const song = edge.song ?? current?.song;
@@ -607,6 +620,8 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
             const record = create({
                 key: `songStaff:${edge.id}`,
                 kind: "songStaff",
+                comparisonId,
+                draftInput: { comparisonId },
                 title: `Staff · ${name || "New credit"}`,
                 subtitle: `Song · ${titled(song ?? edge.songSubmission)?.label || "Unknown"}`,
                 publishedId: current?.id,
@@ -654,13 +669,15 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
     }
 
     function addArtistMembers() {
-        for (const { artistMember: current, submission: edge } of submission.artistMembers) {
+        for (const { id: comparisonId, artistMember: current, submission: edge } of submission.artistMembers) {
             const artist = edge.artist?.name.main || edge.artistSubmission?.name.main || current?.artist.name.main;
             const member = edge.member?.name.main || edge.memberSubmission?.name.main || current?.member.name.main;
             const owner = draftArtistRecord(edge.artistSubmission) ?? artistRecord(edge.artist);
             const record = create({
                 key: `artistMember:${edge.id}`,
                 kind: "artistMember",
+                comparisonId,
+                draftInput: { comparisonId },
                 title: `Member · ${owner ? "" : `${artist || "Artist"} · `}${member || "New member"}`,
                 publishedId: current?.id,
                 blockedReason: waitForAnime,
@@ -690,18 +707,20 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
                 ],
             });
 
-            place(isArtist ? "members" : "songs", isArtist ? "Members" : "Artist members", record.key, record);
+            place(...layout.member, record.key, record);
             addDraftArtist("artist", edge.artist, edge.artistSubmission);
             addDraftArtist("member", edge.member, edge.memberSubmission);
         }
     }
 
     function addSeries() {
-        for (const { animeSeries: current, submission: edge } of submission.series) {
+        for (const { id: comparisonId, animeSeries: current, submission: edge } of submission.series) {
             const draft = edge.seriesSubmission;
             const record = create({
                 key: `animeSeries:${edge.id}`,
                 kind: "animeSeries",
+                comparisonId,
+                draftInput: { comparisonId },
                 title: `Series link · ${titled(edge.series ?? draft ?? current?.series)?.label || "Series"}`,
                 publishedId: current?.id,
                 blockedReason: waitForAnime,
@@ -730,6 +749,7 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
                     create({
                         key: draftKey("series", draft.id),
                         kind: "series",
+                        draftInput: { draftId: draft.id },
                         title: `Series · ${titled(edge.series ?? draft)?.label}`,
                         publishedId: edge.series?.id,
                         blockedReason: waitForAnime,
@@ -744,11 +764,13 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
     }
 
     function addStudios() {
-        for (const { animeStudio: current, submission: edge } of submission.studios) {
+        for (const { id: comparisonId, animeStudio: current, submission: edge } of submission.studios) {
             const draft = edge.studioSubmission;
             const record = create({
                 key: `animeStudio:${edge.id}`,
                 kind: "animeStudio",
+                comparisonId,
+                draftInput: { comparisonId },
                 title: `Studio link · ${named(edge.studio ?? draft ?? current?.studio)?.label || "Studio"}`,
                 publishedId: current?.id,
                 blockedReason: waitForAnime,
@@ -781,6 +803,7 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
                 const draftRecord = create({
                     key: draftKey("studio", draft.id),
                     kind: "studio",
+                    draftInput: { draftId: draft.id },
                     title: `Studio · ${edge.studio?.name || draft.name || "Unnamed"}`,
                     publishedId: edge.studio?.id,
                     blockedReason: waitForAnime,
@@ -797,7 +820,7 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
     }
 
     function addSynonyms() {
-        for (const { synonym, submission: edge } of submission.synonyms) {
+        for (const { id: comparisonId, synonym, submission: edge } of submission.synonyms) {
             const isArtistSynonym = !!edge.artist || !!edge.artistSubmission;
             const owner = draftArtistRecord(edge.artistSubmission) ?? artistRecord(edge.artist);
             const artistId = edge.artist?.id ?? owner?.publishedId;
@@ -806,6 +829,8 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
             const record = create({
                 key: `synonym:${edge.id}`,
                 kind: "synonym",
+                comparisonId,
+                draftInput: { comparisonId },
                 title: `Synonym · ${prefix}${synonym?.text || edge.synonymSubmission?.text || "New synonym"}`,
                 publishedId: synonym?.id,
                 blockedReason:
@@ -833,7 +858,7 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
 
     function addResources() {
         for (const comparison of submission.resources) {
-            const { resource, entry, submission: edge } = comparison;
+            const { id: comparisonId, resource, entry, submission: edge } = comparison;
             const draft = edge.resourceSubmission;
             const ownerKind = resourceOwner(comparison);
             const owner = {
@@ -867,6 +892,8 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
             const record = create({
                 key: `resource:${edge.id}`,
                 kind: "resource",
+                comparisonId,
+                draftInput: { comparisonId },
                 title: `Resource · ${prefix}${resource?.site || draft?.site || "New resource"}`,
                 subtitle: ownerKind === "studio" ? `Studio · ${ownerLabel}` : undefined,
                 publishedId: resource?.id,

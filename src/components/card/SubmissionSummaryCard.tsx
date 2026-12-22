@@ -17,7 +17,7 @@ import { type FragmentType, getFragmentData, graphql } from "@/graphql/generated
 import type { SubmissionType } from "@/graphql/generated/graphql";
 import useToggle from "@/hooks/useToggle";
 import extractImages from "@/utils/extractImages";
-import { getSubmissionTitle } from "@/utils/submissionReview";
+import { getSubmissionEntity, getSubmissionTitle, SUBMISSION_TYPES } from "@/utils/submissionTypes";
 
 export const SUBMISSION_SUMMARY_CARD_SUBMISSION = graphql(`
     fragment SubmissionSummaryCardSubmission on Submission {
@@ -112,7 +112,7 @@ export function SubmissionSummaryHeader({
     hideModerator?: boolean;
     type?: SubmissionType;
 }) {
-    const subject = type === "ARTIST" ? "Artist" : type === "ANIME" ? "Anime" : "Subject";
+    const subject = type ? SUBMISSION_TYPES[type].label : "Subject";
     const labels = hideModerator
         ? [subject, "Submitter", "Status", "Submitted at", "Finished at"]
         : [subject, "Submitter", "Moderator", "Status", "Submitted at", "Finished at"];
@@ -141,18 +141,11 @@ export function SubmissionSummaryCard({
     const submission = getFragmentData(SUBMISSION_SUMMARY_CARD_SUBMISSION, submissionFragment);
     const [isExpanded, toggleExpanded] = useToggle();
     const router = useRouter();
-    const isArtist = submission.type === "ARTIST";
+    const entity = getSubmissionEntity(submission);
     const title = getSubmissionTitle(submission);
-    const { smallCover, largeCover } = extractImages(
-        (isArtist ? submission.artist?.imagesV2 : submission.anime?.imagesV2) ?? [],
-    );
+    const { smallCover, largeCover } = extractImages(entity?.imagesV2 ?? []);
     const submissionLink = `/submissions/${submission.id}`;
-    let animeLink = submissionLink;
-    if (isArtist && submission.artist) {
-        animeLink = `/artist/${submission.artist.slug}`;
-    } else if (!isArtist && submission.anime) {
-        animeLink = `/anime/${submission.anime.slug}`;
-    }
+    const entityLink = entity ? SUBMISSION_TYPES[submission.type].entityHref(entity.slug) : submissionLink;
 
     return (
         <StyledSubmissionSurface>
@@ -161,13 +154,13 @@ export function SubmissionSummaryCard({
                 onClick={() => void router.push(submissionLink)}
                 style={{ cursor: "pointer" }}
             >
-                <StyledSubmissionCoverLink href={animeLink} onClick={(event) => event.stopPropagation()}>
+                <StyledSubmissionCoverLink href={entityLink} onClick={(event) => event.stopPropagation()}>
                     <StyledSubmissionCover src={smallCover ?? largeCover} alt={title} />
                 </StyledSubmissionCoverLink>
                 <Column style={{ "--gap": "4px", paddingBlock: 8 }}>
                     <Text
                         as={Link}
-                        href={animeLink}
+                        href={entityLink}
                         link
                         weight="bold"
                         maxLines={2}
@@ -185,7 +178,7 @@ export function SubmissionSummaryCard({
                         onClick={(event) => event.stopPropagation()}
                     >
                         #{submission.id}
-                        {!isArtist && !submission.anime && " · New"}
+                        {!entity && " · New"}
                     </Text>
                 </Column>
                 <Text wrapAnywhere link={!!submission.submitter}>
