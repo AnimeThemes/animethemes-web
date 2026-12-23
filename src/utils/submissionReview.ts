@@ -2,14 +2,12 @@ import type { ARTIST_SUMMARY_CARD_ARTIST } from "@/components/card/ArtistSummary
 import type { SONG_SUMMARY_CARD_SONG } from "@/components/card/SongSummaryCard";
 import type { STUDIO_SUMMARY_CARD_STUDIO } from "@/components/card/StudioSummaryCard";
 import type { FragmentType } from "@/graphql/generated";
-import type { SubmissionReviewQuery, SubmissionType } from "@/graphql/generated/graphql";
+import type { SubmissionChangeStatus, SubmissionReviewQuery, SubmissionType } from "@/graphql/generated/graphql";
 
 export type ReviewSubmission = NonNullable<SubmissionReviewQuery["submission"]>;
 
 export type ReviewValue = string | number | boolean | null;
 export type ReviewValues = Record<string, ReviewValue>;
-
-export type ReviewProgress = Record<string, { id: number; values: ReviewValues }>;
 
 export type RelationKind = "song" | "group" | "artist" | "series" | "studio";
 
@@ -68,10 +66,13 @@ export interface ReviewRecord {
     visibleFields?: Array<string>;
     blockedReason?: string;
     createInput?: Record<string, unknown>;
-    comparisonId?: number;
+    changeId?: number;
     draftInput?: Record<string, unknown>;
     themeGroupSlugs?: Record<number, string>;
     pendingThemeGroupSlug?: string | null;
+    status?: SubmissionChangeStatus;
+    review?: { id: number };
+    root?: boolean;
 }
 
 export interface ReviewBlock {
@@ -101,6 +102,7 @@ interface ReviewLayout {
     sections: Array<{ key: string; label: string; groups: Array<string> }>;
     draftArtist: (kind: "artist" | "member") => [section: string, group: string];
     member: [section: string, group: string];
+    artistExtras: [section: string, group: string];
 }
 
 const ANIME_SECTIONS = [
@@ -121,7 +123,7 @@ const ANIME_SECTIONS = [
 
 const ARTIST_SECTIONS = [
     { key: "artist", label: "Artist", groups: ["Artist details"] },
-    { key: "members", label: "Members", groups: ["Members", "New artists"] },
+    { key: "members", label: "Members", groups: ["Members", "New artists", "Artist resources & synonyms"] },
 ];
 
 const REVIEW_LAYOUTS: Record<SubmissionType, ReviewLayout> = {
@@ -129,24 +131,21 @@ const REVIEW_LAYOUTS: Record<SubmissionType, ReviewLayout> = {
         sections: ANIME_SECTIONS,
         draftArtist: () => ["songs", "Artists"],
         member: ["songs", "Artist members"],
+        artistExtras: ["songs", "Artist resources & synonyms"],
     },
     ARTIST: {
         sections: ARTIST_SECTIONS,
         draftArtist: (kind) => (kind === "member" ? ["members", "New artists"] : ["artist", "Artist details"]),
         member: ["members", "Members"],
+        artistExtras: ["members", "Artist resources & synonyms"],
     },
 };
 
-type ThemeComparison = ReviewSubmission["themes"][number];
-type ThemeEdge = ThemeComparison["submission"];
-type ResourceComparison = ReviewSubmission["resources"][number];
+type ThemeChange = ReviewSubmission["themes"][number];
+type ResourceChange = ReviewSubmission["resources"][number];
 type ArtistReference = { id: number; slug?: string | null; name: { main: string | null } };
-type ArtistDetails = {
-    id: number;
-    slug?: string | null;
-    name: { main: string | null; native?: string | null };
-    information?: string | null;
-};
+type Change = { id: number; status: SubmissionChangeStatus; parentId?: number | null };
+type Placement = [section: string, group: string];
 
 export function initialValue(field: ReviewField): ReviewValue {
     return field.resolvedValue !== undefined ? field.resolvedValue : (field.proposed ?? field.current);
@@ -193,7 +192,7 @@ function titled(
         : null;
 }
 
-function songChoice(song?: ThemeEdge["song"]): ReviewEntityChoice | null {
+function songChoice(song?: ThemeChange["song"]): ReviewEntityChoice | null {
     return song ? { ...titled(song)!, song } : null;
 }
 
@@ -206,83 +205,47 @@ function artistChoice(
         : null;
 }
 
-function studioChoice(studio?: ReviewSubmission["studios"][number]["submission"]["studio"]): ReviewEntityChoice | null {
+function studioChoice(studio?: ReviewSubmission["studios"][number]["studio"]): ReviewEntityChoice | null {
     return studio ? { ...named(studio)!, studio } : null;
 }
 
-function draftKey(kind: RelationKind, id: number) {
-    return `draft:${kind}:${id}`;
-}
+const RESOURCE_PLACEMENTS: Record<Exclude<ReturnType<typeof resourceOwner>, "artist">, Placement> = {
+    anime: ["anime", "Resources"],
+    entry: ["themes", "Entry resources"],
+    song: ["songs", "Song resources"],
+    studio: ["studios", "Resources"],
+};
 
-function resourceOwner({ entry, submission: edge }: ResourceComparison) {
+function resourceOwner(edge: ResourceChange) {
     if (edge.artist || edge.artistSubmission) return "artist";
     if (edge.studio || edge.studioSubmission) return "studio";
     if (edge.song || edge.songSubmission) return "song";
-    if (entry || edge.entrySubmission) return "entry";
+    if (edge.entry || edge.entrySubmission) return "entry";
     return "anime";
 }
 
-export function buildSubmissionReview(submission: ReviewSubmission, progress: ReviewProgress): SubmissionReviewPlan {
+export function buildSubmissionReview(submission: ReviewSubmission): SubmissionReviewPlan {
     const layout = REVIEW_LAYOUTS[submission.type];
-    const definitions = layout.sections;
-    const placements = new Map<string, { section: string; group: string; block: ReviewBlock }>();
-    const blocksByRecord = new Map<string, ReviewBlock>();
-    const records = new Map<string, ReviewRecord>();
+    const placed: Array<{ record: ReviewRecord; parentId?: number | null; placement: Placement }> = [];
+    const byChange = new Map<number, ReviewRecord>();
+    const rootChange = submission.rootChange;
 
-    function place(section: string, group: string, blockKey: string, record: ReviewRecord, blockTitle?: string) {
-        const placement = placements.get(blockKey) ?? {
-            section,
-            group,
-            block: { key: blockKey, title: blockTitle, records: [] },
-        };
+    function add(record: ReviewRecord, placement: Placement, parentId?: number | null) {
+        placed.push({ record, parentId, placement });
 
-        placement.block.records.push(record);
-        placements.set(blockKey, placement);
-        blocksByRecord.set(record.key, placement.block);
-        records.set(record.key, record);
-    }
-
-    function attach(owner: ReviewRecord, record: ReviewRecord) {
-        const block = blocksByRecord.get(owner.key)!;
-
-        block.records.push(record);
-        blocksByRecord.set(record.key, block);
-        records.set(record.key, record);
-    }
-
-    function create(record: ReviewRecord): ReviewRecord {
-        const saved = progress[record.key];
-
-        if (record.publishedId !== undefined || !saved) {
-            return record;
+        if (record.changeId !== undefined) {
+            byChange.set(record.changeId, record);
         }
 
-        return {
-            ...record,
-            publishedId: saved.id,
-            fields: record.fields.map((field) => ({ ...field, current: saved.values[field.path] ?? null })),
-        };
+        return record;
     }
 
-    function savedDraft(kind: RelationKind, draft: ReviewEntityChoice | null): ReviewEntityChoice | null {
-        const saved = draft && progress[draftKey(kind, draft.id)];
+    function parentOf(edge: Change) {
+        return edge.parentId ? byChange.get(edge.parentId) : undefined;
+    }
 
-        if (!draft || !saved) {
-            return null;
-        }
-
-        const label =
-            saved.values["name.main"] ??
-            saved.values.name ??
-            saved.values["title.romaji"] ??
-            saved.values["title.native"];
-
-        return {
-            ...draft,
-            id: saved.id,
-            label: label ? String(label) : draft.label,
-            slug: typeof saved.values.slug === "string" ? saved.values.slug : draft.slug,
-        };
+    function change(edge: Change) {
+        return { changeId: edge.id, draftInput: { changeId: edge.id }, status: edge.status, review: { id: edge.id } };
     }
 
     function relation(
@@ -292,9 +255,10 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
         current: ReviewEntityChoice | null,
         proposed: ReviewEntityChoice | null,
         draft: ReviewEntityChoice | null,
+        published: ReviewEntityChoice | null,
         required = false,
     ): ReviewField {
-        const resolved = proposed ?? savedDraft(kind, draft);
+        const resolved = proposed ?? published;
 
         return {
             ...field(path, label, current?.id, proposed?.id ?? draft?.id, required),
@@ -308,19 +272,19 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
         };
     }
 
-    const roots: Record<SubmissionType, () => ReviewRecord> = { ANIME: animeRoot, ARTIST: artistRoot };
-    const root = roots[submission.type]();
-    const rootSection = definitions[0];
+    function onlyChangedFields(fields: Array<ReviewField>, isEdit: boolean) {
+        if (!isEdit) {
+            return { fields };
+        }
 
-    place(rootSection.key, rootSection.groups[0], root.key, root);
+        const visibleFields = submission.changedFields.filter((path) => fields.some((field) => field.path === path));
 
-    const isAnime = submission.type === "ANIME";
-    const animeId = isAnime ? root.publishedId : undefined;
-    const waitForAnime = isAnime && root.publishedId === undefined ? "Save the anime first." : undefined;
+        return { fields: fields.filter((field) => visibleFields.includes(field.path)), visibleFields };
+    }
 
     function animeRoot(): ReviewRecord {
         const current = submission.anime;
-        const draft = submission.animeSubmission;
+        const draft = rootChange?.animeSubmission;
         const fields = [
             field("title.romaji", "Romaji title", current?.title.romaji, draft?.title.romaji, true),
             field("title.english", "English title", current?.title.english, draft?.title.english),
@@ -332,19 +296,20 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
             field("synopsis", "Synopsis", current?.synopsis, draft?.synopsis),
         ];
 
-        return create({
+        return {
             key: "anime",
             kind: "anime",
             title: "Anime details",
             publishedId: current?.id,
-            draftInput: draft ? {} : undefined,
+            root: true,
+            ...(rootChange ? { ...change(rootChange), draftInput: {} } : {}),
             ...onlyChangedFields(fields, !!current),
-        });
+        };
     }
 
     function artistRoot(): ReviewRecord {
         const current = submission.artist;
-        const draft = submission.artistSubmission;
+        const draft = rootChange?.artistSubmission;
         const fields = [
             field("name.main", "Name", current?.name.main, draft?.name.main, true),
             field("name.native", "Native name", current?.name.native, draft?.name.native),
@@ -352,276 +317,276 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
             field("information", "Information", current?.information, draft?.information),
         ];
 
-        return create({
+        return {
             key: "artist",
             kind: "artist",
             title: "Artist details",
             publishedId: current?.id,
-            draftInput: draft ? { draftId: draft.id } : undefined,
+            root: true,
+            ...(rootChange ? change(rootChange) : {}),
             ...onlyChangedFields(fields, !!current),
-        });
+        };
     }
 
-    function onlyChangedFields(fields: Array<ReviewField>, isEdit: boolean) {
-        if (!isEdit) {
-            return { fields };
-        }
+    const root = submission.type === "ANIME" ? animeRoot() : artistRoot();
 
-        const visibleFields = submission.changedFields.filter((path) => fields.some((field) => field.path === path));
-
-        return { fields: fields.filter((field) => visibleFields.includes(field.path)), visibleFields };
+    if (rootChange || root.fields.length > 0) {
+        add(root, [layout.sections[0].key, layout.sections[0].groups[0]]);
     }
+    const animeId = submission.type === "ANIME" ? root.publishedId : undefined;
+    const waitForAnime =
+        submission.type === "ANIME" && root.publishedId === undefined ? "Save the anime first." : undefined;
 
-    function artistRecord(artist: ArtistReference | null | undefined) {
-        if (!artist) {
-            return undefined;
-        }
+    for (const edge of submission.songs) {
+        const { song } = edge;
+        const draft = edge.songSubmission;
 
-        return root.kind === "artist" && root.publishedId === artist.id ? root : records.get(`artist:${artist.id}`);
-    }
-
-    function draftArtistRecord(draft: { id: number } | null | undefined) {
-        return draft ? records.get(draftKey("artist", draft.id)) : undefined;
-    }
-
-    function addDraftArtist(
-        kind: "artist" | "member",
-        artist: ArtistDetails | null | undefined,
-        draft: ArtistDetails | null | undefined,
-    ) {
-        if (!draft || records.has(draftKey("artist", draft.id))) {
-            return;
-        }
-
-        const record = create({
-            key: draftKey("artist", draft.id),
-            kind,
-            draftInput: { draftId: draft.id },
-            title: `Artist · ${artist?.name.main || draft.name.main || "Unnamed"}`,
-            publishedId: artist?.id,
-            blockedReason: waitForAnime,
-            fields: [
-                field("name.main", "Name", artist?.name.main, draft.name.main, true),
-                field("name.native", "Native name", artist?.name.native, draft.name.native, !artist),
-                field("slug", "Slug", artist?.slug, draft.slug, true),
-                field("information", "Information", artist?.information, draft.information),
-            ],
-        });
-
-        const [section, group] = layout.draftArtist(kind);
-
-        place(section, group, record.key, record);
-
-        if (record.publishedId !== undefined) {
-            records.set(`artist:${record.publishedId}`, record);
-        }
-    }
-
-    function addDraftSong(song: ThemeEdge["song"], draft: ThemeEdge["songSubmission"]) {
-        if (!draft || records.has(draftKey("song", draft.id))) {
-            return;
-        }
-
-        const record = create({
-            key: draftKey("song", draft.id),
-            kind: "song",
-            draftInput: { draftId: draft.id },
-            title: `Song · ${titled(song ?? draft)?.label}`,
-            publishedId: song?.id,
-            blockedReason: waitForAnime,
-            fields: [
-                field("title.romaji", "Romaji title", song?.title.romaji, draft.title.romaji, !song),
-                field("title.native", "Native title", song?.title.native, draft.title.native, !song),
-            ],
-        });
-
-        place("songs", "Songs", record.key, record);
-
-        if (record.publishedId !== undefined) {
-            records.set(`song:${record.publishedId}`, record);
-        }
-    }
-
-    function themeBlockKey(theme?: { id: number } | null, draft?: { id: number } | null) {
-        const themeRecord = draft
-            ? records.get(`theme-draft:${draft.id}`)
-            : records.get(`theme-published:${theme?.id}`);
-
-        return themeRecord ? { key: themeRecord.key, record: themeRecord } : undefined;
-    }
-
-    function addThemes() {
-        for (const { id: comparisonId, theme, submission: edge } of submission.themes) {
-            const draft = edge.themeSubmission;
-            const savedGroup = edge.groupSubmission && progress[draftKey("group", edge.groupSubmission.id)];
-            const record = create({
-                key: `theme:${edge.id}`,
-                kind: "theme",
-                comparisonId,
-                draftInput: { comparisonId },
-                title: `Theme · ${theme?.slug || draft?.slug || "New theme"}`,
-                publishedId: theme?.id,
+        add(
+            {
+                key: `song:${edge.id}`,
+                kind: "song",
+                ...change(edge),
+                title: `Song · ${titled(song ?? draft)?.label}`,
+                publishedId: song?.id,
                 blockedReason: waitForAnime,
                 fields: [
-                    field("slug", "Slug", theme?.slug, draft?.slug, true),
-                    field("type", "Type", theme?.type, draft?.type, true),
-                    field("sequence", "Sequence", theme?.sequence, draft?.sequence),
-                    relation(
-                        "songId",
-                        "Song",
-                        "song",
-                        songChoice(theme?.song),
-                        songChoice(edge.song),
-                        titled(edge.songSubmission),
-                    ),
-                    relation(
-                        "groupId",
-                        "Group",
-                        "group",
-                        named(theme?.group),
-                        named(edge.group),
-                        named(edge.groupSubmission),
-                    ),
+                    field("title.romaji", "Romaji title", song?.title.romaji, draft?.title.romaji, !song),
+                    field("title.native", "Native title", song?.title.native, draft?.title.native, !song),
                 ],
-                themeGroupSlugs: {
-                    ...(theme?.group ? { [theme.group.id]: theme.group.slug } : {}),
-                    ...(edge.group ? { [edge.group.id]: edge.group.slug } : {}),
-                    ...(savedGroup && typeof savedGroup.values.slug === "string"
-                        ? { [savedGroup.id]: savedGroup.values.slug }
-                        : {}),
-                },
-                pendingThemeGroupSlug: edge.groupSubmission?.slug,
-            });
-
-            if (record.publishedId === undefined) {
-                record.createInput = { animeId };
-            }
-
-            place("themes", "Themes", record.key, record);
-
-            if (theme) records.set(`theme-published:${theme.id}`, record);
-            if (draft) records.set(`theme-draft:${draft.id}`, record);
-
-            addDraftSong(edge.song, edge.songSubmission);
-
-            if (edge.groupSubmission && !records.has(draftKey("group", edge.groupSubmission.id))) {
-                const group = edge.groupSubmission;
-                const groupRecord = create({
-                    key: draftKey("group", group.id),
-                    kind: "group",
-                    draftInput: { draftId: group.id },
-                    title: `Group · ${edge.group?.name || group.name || "New group"}`,
-                    publishedId: edge.group?.id,
-                    blockedReason: waitForAnime,
-                    fields: [
-                        field("name", "Name", edge.group?.name, group.name, true),
-                        field("slug", "Slug", edge.group?.slug, group.slug, true),
-                    ],
-                });
-
-                place("themes", "Groups", groupRecord.key, groupRecord);
-            }
-        }
+            },
+            ["songs", "Songs"],
+        );
     }
 
-    function themeParent(
-        group: string,
-        theme: { id: number; slug: string | null } | null | undefined,
-        draft: { id: number; slug: string | null } | null | undefined,
-    ) {
-        const parent = themeBlockKey(theme, draft);
-        const themeId = theme?.id ?? parent?.record.publishedId;
-        const identity = draft ? `draft:${draft.id}` : `published:${theme?.id}`;
+    const members = new Set(
+        [...submission.songStaffs, ...submission.artistMembers].flatMap(({ memberSubmission }) =>
+            memberSubmission ? [memberSubmission.id] : [],
+        ),
+    );
+
+    for (const edge of submission.artists) {
+        const { artist } = edge;
+        const draft = edge.artistSubmission;
+        const kind = draft && members.has(draft.id) ? "member" : "artist";
+
+        add(
+            {
+                key: `artist:${edge.id}`,
+                kind,
+                ...change(edge),
+                title: `Artist · ${artist?.name.main || draft?.name.main || "Unnamed"}`,
+                publishedId: artist?.id,
+                blockedReason: waitForAnime,
+                fields: [
+                    field("name.main", "Name", artist?.name.main, draft?.name.main, true),
+                    field("name.native", "Native name", artist?.name.native, draft?.name.native, !artist),
+                    field("slug", "Slug", artist?.slug, draft?.slug, true),
+                    field("information", "Information", artist?.information, draft?.information),
+                ],
+            },
+            layout.draftArtist(kind),
+        );
+    }
+
+    for (const edge of submission.groups) {
+        const { group } = edge;
+        const draft = edge.groupSubmission;
+
+        add(
+            {
+                key: `group:${edge.id}`,
+                kind: "group",
+                ...change(edge),
+                title: `Group · ${group?.name || draft?.name || "New group"}`,
+                publishedId: group?.id,
+                blockedReason: waitForAnime,
+                fields: [
+                    field("name", "Name", group?.name, draft?.name, true),
+                    field("slug", "Slug", group?.slug, draft?.slug, true),
+                ],
+            },
+            ["themes", "Groups"],
+        );
+    }
+
+    for (const edge of submission.series) {
+        const { series } = edge;
+        const draft = edge.seriesSubmission;
+
+        add(
+            {
+                key: `series:${edge.id}`,
+                kind: "series",
+                ...change(edge),
+                title: `Series · ${titled(series ?? draft)?.label}`,
+                publishedId: series?.id,
+                blockedReason: waitForAnime,
+                fields: [
+                    field("title.romaji", "Romaji title", series?.title.romaji, draft?.title.romaji, true),
+                    field("slug", "Slug", series?.slug, draft?.slug, true),
+                ],
+            },
+            ["series", "Series"],
+        );
+    }
+
+    for (const edge of submission.studios) {
+        const { studio } = edge;
+        const draft = edge.studioSubmission;
+
+        add(
+            {
+                key: `studio:${edge.id}`,
+                kind: "studio",
+                ...change(edge),
+                title: `Studio · ${studio?.name || draft?.name || "Unnamed"}`,
+                publishedId: studio?.id,
+                blockedReason: waitForAnime,
+                fields: [
+                    field("name", "Name", studio?.name, draft?.name, true),
+                    field("slug", "Slug", studio?.slug, draft?.slug, true),
+                ],
+            },
+            ["studios", "Studios"],
+        );
+    }
+
+    for (const edge of submission.themes) {
+        const { theme } = edge;
+        const draft = edge.themeSubmission;
+        const group = named(edge.groupChange?.group);
+        const record: ReviewRecord = {
+            key: `theme:${edge.id}`,
+            kind: "theme",
+            ...change(edge),
+            title: `Theme · ${theme?.slug || draft?.slug || "New theme"}`,
+            publishedId: theme?.id,
+            blockedReason: waitForAnime,
+            fields: [
+                field("slug", "Slug", theme?.slug, draft?.slug, true),
+                field("type", "Type", theme?.type, draft?.type, true),
+                field("sequence", "Sequence", theme?.sequence, draft?.sequence),
+                relation(
+                    "songId",
+                    "Song",
+                    "song",
+                    songChoice(theme?.song),
+                    songChoice(edge.song),
+                    titled(edge.songSubmission),
+                    songChoice(edge.songChange?.song),
+                ),
+                relation(
+                    "groupId",
+                    "Group",
+                    "group",
+                    named(theme?.group),
+                    named(edge.group),
+                    named(edge.groupSubmission),
+                    group,
+                ),
+            ],
+            themeGroupSlugs: {
+                ...(theme?.group ? { [theme.group.id]: theme.group.slug } : {}),
+                ...(edge.group ? { [edge.group.id]: edge.group.slug } : {}),
+                ...(group?.slug ? { [group.id]: group.slug } : {}),
+            },
+            pendingThemeGroupSlug: edge.groupSubmission?.slug,
+        };
+
+        if (record.publishedId === undefined) {
+            record.createInput = { animeId };
+        }
+
+        add(record, ["themes", "Themes"]);
+    }
+
+    function themeContext(edge: Change & { theme?: { id: number; slug: string | null } | null }) {
+        const parent = parentOf(edge);
+        const themeId = edge.theme?.id ?? parent?.publishedId;
 
         return {
-            group,
-            blockKey: parent?.key ?? `theme-context:${identity}`,
-            blockTitle: parent ? undefined : `Theme · ${draft?.slug || theme?.slug || "Unknown"}`,
             themeId,
+            subtitle: parent ? undefined : `Theme · ${edge.theme?.slug || "Unknown"}`,
             blockedReason: waitForAnime ?? (themeId === undefined ? "Save the theme first." : undefined),
         };
     }
 
-    function addEntries() {
-        for (const { id: comparisonId, theme, entry, submission: edge } of submission.entries) {
-            const draft = edge.entrySubmission;
-            const parent = themeParent("Entries", theme, edge.themeSubmission);
-            const record = create({
-                key: `entry:${edge.id}`,
-                kind: "entry",
-                comparisonId,
-                draftInput: { comparisonId, themeSubmissionId: edge.themeSubmission?.id ?? null },
-                title: `Entry · Version ${entry?.version ?? draft?.version ?? "new"}`,
-                publishedId: entry?.id,
-                blockedReason: parent.blockedReason,
-                fields: [
-                    field("version", "Version", entry?.version, draft?.version, true),
-                    field("episodes", "Episodes", entry?.episodes, draft?.episodes),
-                    field("notes", "Notes", entry?.notes, draft?.notes),
-                    field("nsfw", "NSFW", entry?.nsfw, draft?.nsfw),
-                    field("spoiler", "Spoiler", entry?.spoiler, draft?.spoiler),
-                ],
-            });
+    for (const edge of submission.entries) {
+        const { entry } = edge;
+        const draft = edge.entrySubmission;
+        const context = themeContext(edge);
+        const record: ReviewRecord = {
+            key: `entry:${edge.id}`,
+            kind: "entry",
+            ...change(edge),
+            draftInput: { changeId: edge.id, themeSubmissionId: edge.themeSubmission?.id ?? null },
+            title: `Entry · Version ${entry?.version ?? draft?.version ?? "new"}`,
+            subtitle: context.subtitle,
+            publishedId: entry?.id,
+            blockedReason: context.blockedReason,
+            fields: [
+                field("version", "Version", entry?.version, draft?.version, true),
+                field("episodes", "Episodes", entry?.episodes, draft?.episodes),
+                field("notes", "Notes", entry?.notes, draft?.notes),
+                field("nsfw", "NSFW", entry?.nsfw, draft?.nsfw),
+                field("spoiler", "Spoiler", entry?.spoiler, draft?.spoiler),
+            ],
+        };
 
-            if (record.publishedId === undefined) {
-                record.createInput = { themeId: parent.themeId };
-            }
-
-            place("themes", parent.group, parent.blockKey, record, parent.blockTitle);
-
-            if (entry) records.set(`entry-published:${entry.id}`, record);
-            if (draft) records.set(`entry-draft:${draft.id}`, record);
+        if (record.publishedId === undefined) {
+            record.createInput = { themeId: context.themeId };
         }
+
+        add(record, ["themes", "Entries"], edge.parentId);
     }
 
-    function addThemeStaffs() {
-        for (const { id: comparisonId, theme, themeStaff: current, submission: edge } of submission.themeStaffs) {
-            const parent = themeParent("Theme staff", theme, edge.themeSubmission);
-            const name = edge.artist?.name.main || edge.artistSubmission?.name.main || current?.artist.name.main;
-            const record = create({
-                key: `themeStaff:${edge.id}`,
-                kind: "themeStaff",
-                comparisonId,
-                draftInput: { comparisonId, themeSubmissionId: edge.themeSubmission?.id ?? null },
-                title: `Staff · ${name || "New credit"}`,
-                publishedId: current?.id,
-                blockedReason: parent.blockedReason,
-                fields: [
-                    relation(
-                        "artistId",
-                        "Artist",
-                        "artist",
-                        artistChoice(current?.artist, current?.artist),
-                        artistChoice(edge.artist, edge.artist),
-                        artistChoice(edge.artistSubmission),
-                        true,
-                    ),
-                    field("role", "Role", current?.role, edge.role, true),
-                    field("alias", "Alias", current?.alias, edge.alias),
-                    field("relevance", "Relevance", current?.relevance, edge.relevance),
-                ],
-            });
+    for (const edge of submission.themeStaffs) {
+        const { themeStaff: current } = edge;
+        const context = themeContext(edge);
+        const name = edge.artist?.name.main || edge.artistSubmission?.name.main || current?.artist.name.main;
+        const record: ReviewRecord = {
+            key: `themeStaff:${edge.id}`,
+            kind: "themeStaff",
+            ...change(edge),
+            draftInput: { changeId: edge.id, themeSubmissionId: edge.themeSubmission?.id ?? null },
+            title: `Staff · ${name || "New credit"}`,
+            subtitle: context.subtitle,
+            publishedId: current?.id,
+            blockedReason: context.blockedReason,
+            fields: [
+                relation(
+                    "artistId",
+                    "Artist",
+                    "artist",
+                    artistChoice(current?.artist, current?.artist),
+                    artistChoice(edge.artist, edge.artist),
+                    artistChoice(edge.artistSubmission),
+                    artistChoice(edge.artistChange?.artist, edge.artistChange?.artist),
+                    true,
+                ),
+                field("role", "Role", current?.role, edge.role, true),
+                field("alias", "Alias", current?.alias, edge.alias),
+                field("relevance", "Relevance", current?.relevance, edge.relevance),
+            ],
+        };
 
-            if (record.publishedId === undefined) {
-                record.createInput = { themeId: parent.themeId };
-            }
-
-            place("themes", parent.group, parent.blockKey, record, parent.blockTitle);
-            addDraftArtist("artist", edge.artist, edge.artistSubmission);
+        if (record.publishedId === undefined) {
+            record.createInput = { themeId: context.themeId };
         }
+
+        add(record, ["themes", "Theme staff"], edge.parentId);
     }
 
-    function addSongStaffs() {
-        for (const { id: comparisonId, songStaff: current, submission: edge } of submission.songStaffs) {
-            addDraftSong(edge.song, edge.songSubmission);
+    for (const edge of submission.songStaffs) {
+        const { songStaff: current } = edge;
+        const song = edge.song ?? current?.song;
+        const name = current?.artist.name.main || edge.artistSubmission?.name.main || edge.artist?.name.main;
 
-            const song = edge.song ?? current?.song;
-            const name = current?.artist.name.main || edge.artistSubmission?.name.main || edge.artist?.name.main;
-            const record = create({
+        add(
+            {
                 key: `songStaff:${edge.id}`,
                 kind: "songStaff",
-                comparisonId,
-                draftInput: { comparisonId },
+                ...change(edge),
                 title: `Staff · ${name || "New credit"}`,
                 subtitle: `Song · ${titled(song ?? edge.songSubmission)?.label || "Unknown"}`,
                 publishedId: current?.id,
@@ -634,6 +599,7 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
                         songChoice(current?.song),
                         songChoice(edge.song),
                         titled(edge.songSubmission),
+                        songChoice(edge.songChange?.song),
                         true,
                     ),
                     relation(
@@ -643,6 +609,7 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
                         artistChoice(current?.artist, current?.artist),
                         artistChoice(edge.artist, edge.artist),
                         artistChoice(edge.artistSubmission),
+                        artistChoice(edge.artistChange?.artist, edge.artistChange?.artist),
                         true,
                     ),
                     relation(
@@ -652,6 +619,7 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
                         artistChoice(current?.member, current?.member),
                         artistChoice(edge.member, edge.member),
                         artistChoice(edge.memberSubmission),
+                        artistChoice(edge.memberChange?.artist, edge.memberChange?.artist),
                     ),
                     field("role", "Role", current?.role, edge.role, true),
                     field("alias", "Alias", current?.alias, edge.alias),
@@ -660,25 +628,23 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
                     field("memberAs", "Member as", current?.memberAs, edge.memberAs),
                     field("relevance", "Relevance", current?.relevance, edge.relevance),
                 ],
-            });
-
-            place("songs", "Song staff", record.key, record);
-            addDraftArtist("artist", edge.artist, edge.artistSubmission);
-            addDraftArtist("member", edge.member, edge.memberSubmission);
-        }
+            },
+            ["songs", "Song staff"],
+        );
     }
 
-    function addArtistMembers() {
-        for (const { id: comparisonId, artistMember: current, submission: edge } of submission.artistMembers) {
-            const artist = edge.artist?.name.main || edge.artistSubmission?.name.main || current?.artist.name.main;
-            const member = edge.member?.name.main || edge.memberSubmission?.name.main || current?.member.name.main;
-            const owner = draftArtistRecord(edge.artistSubmission) ?? artistRecord(edge.artist);
-            const record = create({
+    for (const edge of submission.artistMembers) {
+        const { artistMember: current } = edge;
+        const artist = edge.artist?.name.main || edge.artistSubmission?.name.main || current?.artist.name.main;
+        const member = edge.member?.name.main || edge.memberSubmission?.name.main || current?.member.name.main;
+
+        add(
+            {
                 key: `artistMember:${edge.id}`,
                 kind: "artistMember",
-                comparisonId,
-                draftInput: { comparisonId },
-                title: `Member · ${owner ? "" : `${artist || "Artist"} · `}${member || "New member"}`,
+                ...change(edge),
+                title: `Member · ${member || "New member"}`,
+                subtitle: `Artist · ${artist || "Unknown"}`,
                 publishedId: current?.id,
                 blockedReason: waitForAnime,
                 fields: [
@@ -689,6 +655,7 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
                         artistChoice(current?.artist, current?.artist),
                         artistChoice(edge.artist, edge.artist),
                         artistChoice(edge.artistSubmission),
+                        artistChoice(edge.artistChange?.artist, edge.artistChange?.artist),
                         true,
                     ),
                     relation(
@@ -698,6 +665,7 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
                         artistChoice(current?.member, current?.member),
                         artistChoice(edge.member, edge.member),
                         artistChoice(edge.memberSubmission),
+                        artistChoice(edge.memberChange?.artist, edge.memberChange?.artist),
                         true,
                     ),
                     field("alias", "Alias", current?.alias, edge.alias),
@@ -705,259 +673,168 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
                     field("notes", "Notes", current?.notes, edge.notes),
                     field("relevance", "Relevance", current?.relevance, edge.relevance),
                 ],
-            });
-
-            place(...layout.member, record.key, record);
-            addDraftArtist("artist", edge.artist, edge.artistSubmission);
-            addDraftArtist("member", edge.member, edge.memberSubmission);
-        }
+            },
+            layout.member,
+        );
     }
 
-    function addSeries() {
-        for (const { id: comparisonId, animeSeries: current, submission: edge } of submission.series) {
-            const draft = edge.seriesSubmission;
-            const record = create({
-                key: `animeSeries:${edge.id}`,
-                kind: "animeSeries",
-                comparisonId,
-                draftInput: { comparisonId },
-                title: `Series link · ${titled(edge.series ?? draft ?? current?.series)?.label || "Series"}`,
-                publishedId: current?.id,
-                blockedReason: waitForAnime,
-                fields: [
-                    relation(
-                        "seriesId",
-                        "Series",
-                        "series",
-                        titled(current?.series),
-                        titled(edge.series),
-                        titled(draft),
-                        true,
-                    ),
-                ],
-            });
+    for (const edge of submission.animeSeries) {
+        const { animeSeries: current } = edge;
+        const draft = edge.seriesSubmission;
+        const record: ReviewRecord = {
+            key: `animeSeries:${edge.id}`,
+            kind: "animeSeries",
+            ...change(edge),
+            title: `Series link · ${titled(edge.series ?? draft ?? current?.series)?.label || "Series"}`,
+            publishedId: current?.id,
+            blockedReason: waitForAnime,
+            fields: [
+                relation(
+                    "seriesId",
+                    "Series",
+                    "series",
+                    titled(current?.series),
+                    titled(edge.series),
+                    titled(draft),
+                    titled(edge.seriesChange?.series),
+                    true,
+                ),
+            ],
+        };
 
-            if (record.publishedId === undefined) {
-                record.createInput = { animeId };
-            }
-
-            place("series", "Series", record.key, record);
-
-            if (draft && !records.has(draftKey("series", draft.id))) {
-                attach(
-                    record,
-                    create({
-                        key: draftKey("series", draft.id),
-                        kind: "series",
-                        draftInput: { draftId: draft.id },
-                        title: `Series · ${titled(edge.series ?? draft)?.label}`,
-                        publishedId: edge.series?.id,
-                        blockedReason: waitForAnime,
-                        fields: [
-                            field("title.romaji", "Romaji title", edge.series?.title.romaji, draft.title.romaji, true),
-                            field("slug", "Slug", edge.series?.slug, draft.slug, true),
-                        ],
-                    }),
-                );
-            }
+        if (record.publishedId === undefined) {
+            record.createInput = { animeId };
         }
+
+        add(record, ["series", "Series"], edge.parentId);
     }
 
-    function addStudios() {
-        for (const { id: comparisonId, animeStudio: current, submission: edge } of submission.studios) {
-            const draft = edge.studioSubmission;
-            const record = create({
-                key: `animeStudio:${edge.id}`,
-                kind: "animeStudio",
-                comparisonId,
-                draftInput: { comparisonId },
-                title: `Studio link · ${named(edge.studio ?? draft ?? current?.studio)?.label || "Studio"}`,
-                publishedId: current?.id,
-                blockedReason: waitForAnime,
-                fields: [
-                    relation(
-                        "studioId",
-                        "Studio",
-                        "studio",
-                        studioChoice(current?.studio),
-                        studioChoice(edge.studio),
-                        named(draft),
-                        true,
-                    ),
-                ],
-            });
+    for (const edge of submission.animeStudios) {
+        const { animeStudio: current } = edge;
+        const draft = edge.studioSubmission;
+        const record: ReviewRecord = {
+            key: `animeStudio:${edge.id}`,
+            kind: "animeStudio",
+            ...change(edge),
+            title: `Studio link · ${named(edge.studio ?? draft ?? current?.studio)?.label || "Studio"}`,
+            publishedId: current?.id,
+            blockedReason: waitForAnime,
+            fields: [
+                relation(
+                    "studioId",
+                    "Studio",
+                    "studio",
+                    studioChoice(current?.studio),
+                    studioChoice(edge.studio),
+                    named(draft),
+                    studioChoice(edge.studioChange?.studio),
+                    true,
+                ),
+            ],
+        };
 
-            if (record.publishedId === undefined) {
-                record.createInput = { animeId };
-            }
-
-            place("studios", "Studios", record.key, record);
-
-            const linkedStudioId = edge.studio?.id ?? current?.studio.id;
-
-            if (linkedStudioId !== undefined) {
-                records.set(`studio-link:${linkedStudioId}`, record);
-            }
-
-            if (draft && !records.has(draftKey("studio", draft.id))) {
-                const draftRecord = create({
-                    key: draftKey("studio", draft.id),
-                    kind: "studio",
-                    draftInput: { draftId: draft.id },
-                    title: `Studio · ${edge.studio?.name || draft.name || "Unnamed"}`,
-                    publishedId: edge.studio?.id,
-                    blockedReason: waitForAnime,
-                    fields: [
-                        field("name", "Name", edge.studio?.name, draft.name, true),
-                        field("slug", "Slug", edge.studio?.slug, draft.slug, true),
-                    ],
-                });
-
-                attach(record, draftRecord);
-                records.set(`studio-link-draft:${draft.id}`, record);
-            }
+        if (record.publishedId === undefined) {
+            record.createInput = { animeId };
         }
+
+        add(record, ["studios", "Studios"], edge.parentId);
     }
 
-    function addSynonyms() {
-        for (const { id: comparisonId, synonym, submission: edge } of submission.synonyms) {
-            const isArtistSynonym = !!edge.artist || !!edge.artistSubmission;
-            const owner = draftArtistRecord(edge.artistSubmission) ?? artistRecord(edge.artist);
-            const artistId = edge.artist?.id ?? owner?.publishedId;
-            const artistName = edge.artist?.name.main || edge.artistSubmission?.name.main;
-            const prefix = artistName && !owner ? `${artistName} · ` : "";
-            const record = create({
-                key: `synonym:${edge.id}`,
-                kind: "synonym",
-                comparisonId,
-                draftInput: { comparisonId },
-                title: `Synonym · ${prefix}${synonym?.text || edge.synonymSubmission?.text || "New synonym"}`,
-                publishedId: synonym?.id,
-                blockedReason:
-                    waitForAnime ??
-                    (edge.artistSubmission && artistId === undefined ? "Save the artist first." : undefined),
-                fields: [
-                    field("text", "Text", synonym?.text, edge.synonymSubmission?.text, true),
-                    field("language", "Language", synonym?.language, edge.synonymSubmission?.language),
-                ],
-            });
+    for (const edge of submission.synonyms) {
+        const { synonym } = edge;
+        const parent = parentOf(edge);
+        const isArtistSynonym = !!edge.artist || !!edge.artistSubmission;
+        const artistId = edge.artist?.id ?? (isArtistSynonym ? parent?.publishedId : undefined);
+        const artistName = edge.artist?.name.main || edge.artistSubmission?.name.main;
+        const prefix = artistName && !parent ? `${artistName} · ` : "";
+        const record: ReviewRecord = {
+            key: `synonym:${edge.id}`,
+            kind: "synonym",
+            ...change(edge),
+            title: `Synonym · ${prefix}${synonym?.text || edge.synonymSubmission?.text || "New synonym"}`,
+            publishedId: synonym?.id,
+            blockedReason:
+                waitForAnime ?? (isArtistSynonym && artistId === undefined ? "Save the artist first." : undefined),
+            fields: [
+                field("text", "Text", synonym?.text, edge.synonymSubmission?.text, true),
+                field("language", "Language", synonym?.language, edge.synonymSubmission?.language),
+            ],
+        };
 
-            if (record.publishedId === undefined) {
-                record.createInput = { entity: artistId !== undefined ? { artist: artistId } : { anime: animeId } };
-            }
-
-            if (owner) {
-                attach(owner, record);
-            } else if (isArtistSynonym) {
-                place("songs", "Artist resources & synonyms", record.key, record);
-            } else {
-                place("anime", "Synonyms", record.key, record);
-            }
+        if (record.publishedId === undefined) {
+            record.createInput = { entity: isArtistSynonym ? { artist: artistId } : { anime: animeId } };
         }
+
+        add(record, isArtistSynonym ? layout.artistExtras : ["anime", "Synonyms"], edge.parentId);
     }
 
-    function addResources() {
-        for (const comparison of submission.resources) {
-            const { id: comparisonId, resource, entry, submission: edge } = comparison;
-            const draft = edge.resourceSubmission;
-            const ownerKind = resourceOwner(comparison);
-            const owner = {
-                artist: () => draftArtistRecord(edge.artistSubmission) ?? artistRecord(edge.artist),
-                studio: () => undefined,
-                song: () =>
-                    (edge.songSubmission && records.get(draftKey("song", edge.songSubmission.id))) ||
-                    (edge.song ? records.get(`song:${edge.song.id}`) : undefined),
-                entry: () =>
-                    (edge.entrySubmission && records.get(`entry-draft:${edge.entrySubmission.id}`)) ||
-                    (entry ? records.get(`entry-published:${entry.id}`) : undefined),
-                anime: () => undefined,
-            }[ownerKind]();
-            const studioDraft = edge.studioSubmission && records.get(draftKey("studio", edge.studioSubmission.id));
-            const entity = {
-                artist: { artist: edge.artist?.id ?? owner?.publishedId },
-                studio: { studio: edge.studio?.id ?? studioDraft?.publishedId },
-                song: { song: edge.song?.id ?? owner?.publishedId },
-                entry: { entry: entry?.id ?? owner?.publishedId },
-                anime: { anime: animeId },
-            }[ownerKind];
-            const ownerLabel =
-                edge.artist?.name.main ||
-                edge.artistSubmission?.name.main ||
-                edge.studio?.name ||
-                edge.studioSubmission?.name ||
-                titled(edge.song ?? edge.songSubmission)?.label ||
-                entry?.theme.slug ||
-                "Anime";
-            const prefix = !owner && ownerKind !== "anime" && ownerKind !== "studio" ? `${ownerLabel} · ` : "";
-            const record = create({
-                key: `resource:${edge.id}`,
-                kind: "resource",
-                comparisonId,
-                draftInput: { comparisonId },
-                title: `Resource · ${prefix}${resource?.site || draft?.site || "New resource"}`,
-                subtitle: ownerKind === "studio" ? `Studio · ${ownerLabel}` : undefined,
-                publishedId: resource?.id,
-                blockedReason:
-                    waitForAnime ??
-                    (Object.values(entity).every((id) => id === undefined)
-                        ? "Save the related record first."
-                        : undefined),
-                fields: [
-                    field("site", "Site", resource?.site, draft?.site, true),
-                    field("link", "Link", resource?.link, draft?.link, true),
-                    field("externalId", "External ID", resource?.externalId, draft?.externalId),
-                    field("as", "As", resource?.as, draft?.as),
-                ],
-            });
+    for (const edge of submission.resources) {
+        const { resource, entry } = edge;
+        const draft = edge.resourceSubmission;
+        const parent = parentOf(edge);
+        const ownerKind = resourceOwner(edge);
+        const ownerId =
+            {
+                artist: edge.artist?.id,
+                studio: edge.studio?.id,
+                song: edge.song?.id,
+                entry: entry?.id,
+                anime: animeId,
+            }[ownerKind] ?? (parent?.kind === "animeStudio" ? undefined : parent?.publishedId);
+        const ownerLabel =
+            edge.artist?.name.main ||
+            edge.artistSubmission?.name.main ||
+            edge.studio?.name ||
+            edge.studioSubmission?.name ||
+            titled(edge.song ?? edge.songSubmission)?.label ||
+            entry?.theme.slug ||
+            "Anime";
+        const prefix = !parent && ownerKind !== "anime" ? `${ownerLabel} · ` : "";
+        const record: ReviewRecord = {
+            key: `resource:${edge.id}`,
+            kind: "resource",
+            ...change(edge),
+            title: `Resource · ${prefix}${resource?.site || draft?.site || "New resource"}`,
+            publishedId: resource?.id,
+            blockedReason: waitForAnime ?? (ownerId === undefined ? "Save the related record first." : undefined),
+            fields: [
+                field("site", "Site", resource?.site, draft?.site, true),
+                field("link", "Link", resource?.link, draft?.link, true),
+                field("externalId", "External ID", resource?.externalId, draft?.externalId),
+                field("as", "As", resource?.as, draft?.as),
+            ],
+        };
 
-            if (record.publishedId === undefined) {
-                record.createInput = { entity };
-            }
-
-            if (ownerKind === "studio") {
-                const link =
-                    (edge.studioSubmission && records.get(`studio-link-draft:${edge.studioSubmission.id}`)) ||
-                    (edge.studio ? records.get(`studio-link:${edge.studio.id}`) : undefined);
-
-                if (link) {
-                    attach(link, record);
-                } else {
-                    place("studios", "Resources", record.key, record);
-                }
-            } else if (owner) {
-                attach(owner, record);
-            } else {
-                const group = {
-                    anime: ["anime", "Resources"],
-                    entry: ["themes", "Entry resources"],
-                    song: ["songs", "Song resources"],
-                    artist: ["songs", "Artist resources & synonyms"],
-                    studio: ["studios", "Resources"],
-                }[ownerKind];
-
-                place(group[0], group[1], record.key, record);
-            }
+        if (record.publishedId === undefined) {
+            record.createInput = { entity: { [ownerKind]: ownerId } };
         }
+
+        add(record, ownerKind === "artist" ? layout.artistExtras : RESOURCE_PLACEMENTS[ownerKind], edge.parentId);
     }
 
-    addThemes();
-    addEntries();
-    addThemeStaffs();
-    addSongStaffs();
-    addArtistMembers();
-    addSeries();
-    addStudios();
-    addSynonyms();
-    addResources();
+    const blocks = new Map<string, { placement: Placement; block: ReviewBlock }>();
+    const owners = new Map<ReviewRecord, ReviewRecord>();
 
-    const sections = definitions
+    for (const { record, parentId, placement } of placed) {
+        const parent = parentId ? byChange.get(parentId) : undefined;
+        const owner = parent ? (owners.get(parent) ?? parent) : record;
+
+        owners.set(record, owner);
+
+        const entry = blocks.get(owner.key) ?? { placement, block: { key: owner.key, records: [] } };
+
+        entry.block.records.push(record);
+        blocks.set(owner.key, entry);
+    }
+
+    const sections = layout.sections
         .map(({ key, label, groups }) => {
             const sectionGroups = groups
                 .map((group) => ({
                     label: group,
-                    blocks: [...placements.values()]
-                        .filter((placement) => placement.section === key && placement.group === group)
-                        .map((placement) => placement.block),
+                    blocks: [...blocks.values()]
+                        .filter(({ placement }) => placement[0] === key && placement[1] === group)
+                        .map(({ block }) => block),
                 }))
                 .filter((group) => group.blocks.length > 0);
             const count = sectionGroups.reduce(
@@ -970,21 +847,4 @@ export function buildSubmissionReview(submission: ReviewSubmission, progress: Re
         .filter((section) => section.groups.length > 0);
 
     return { root, sections };
-}
-
-export function keepAnimeIndependentProgress(submission: ReviewSubmission, progress: ReviewProgress): ReviewProgress {
-    const independentKeys = new Set([
-        ...submission.songStaffs.map(({ submission }) => `songStaff:${submission.id}`),
-        ...submission.artistMembers.map(({ submission }) => `artistMember:${submission.id}`),
-        ...submission.synonyms
-            .filter(({ submission }) => submission.artist || submission.artistSubmission)
-            .map(({ submission }) => `synonym:${submission.id}`),
-        ...submission.resources
-            .filter((comparison) => ["artist", "studio", "song"].includes(resourceOwner(comparison)))
-            .map(({ submission }) => `resource:${submission.id}`),
-    ]);
-
-    return Object.fromEntries(
-        Object.entries(progress).filter(([key]) => key.startsWith("draft:") || independentKeys.has(key)),
-    );
 }

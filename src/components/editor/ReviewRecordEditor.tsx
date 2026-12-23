@@ -7,6 +7,7 @@ import { Column, Row } from "@/components/box/Flex";
 import { Button } from "@/components/button/Button";
 import { ReviewRecordFields } from "@/components/form/ReviewRecordFields";
 import { Icon } from "@/components/icon/Icon";
+import { SubmissionStatusBadge } from "@/components/tag/SubmissionStatusBadge";
 import { Text } from "@/components/text/Text";
 import { Busy } from "@/components/utils/Busy";
 import { type ReviewRecordProps, type ReviewRecordState, useReviewRecord } from "@/hooks/useReviewRecord";
@@ -54,14 +55,16 @@ function getRecordStatus(state: ReviewRecordState): { label: string; color: Stat
     if (state.waitingReason) return { label: "Waiting", color: "text-muted" };
     if (state.missingRequired) return { label: "Needs input", color: "text-warning" };
     if (state.dirty) return { label: "Ready to save", color: "text-primary" };
-    return { label: state.savedMatches ? "Saved" : "Up to date", color: "text-muted" };
+    return { label: "Up to date", color: "text-muted" };
 }
 
 export function ReviewRecordEditor({ record, readOnly, ...props }: ReviewRecordProps) {
     const state = useReviewRecord({ record, readOnly, ...props });
     const [expandedSaved, setExpandedSaved] = useState(false);
 
-    const canCollapse = !readOnly && state.savedMatches && !state.dirty && !state.busy && !state.error;
+    const untouched = Object.keys(state.edits).length === 0;
+    const showsReview = !!record.status && state.reviewed && (readOnly || untouched);
+    const canCollapse = !readOnly && state.reviewed && untouched && !state.busy && !state.error;
     const collapsed = canCollapse && !expandedSaved;
     const status = getRecordStatus(state);
 
@@ -78,17 +81,21 @@ export function ReviewRecordEditor({ record, readOnly, ...props }: ReviewRecordP
                         </Text>
                     )}
                 </Column>
-                {!readOnly && (
+                {(!readOnly || showsReview) && (
                     <Row style={{ "--align-items": "center", "--gap": "8px" }}>
-                        <Text variant="small" color={status.color}>
-                            {status.label}
-                        </Text>
+                        {showsReview && record.status ? (
+                            <SubmissionStatusBadge status={record.status} />
+                        ) : (
+                            <Text variant="small" color={status.color}>
+                                {status.label}
+                            </Text>
+                        )}
                         {canCollapse && (
                             <Button
                                 type="button"
                                 variant="silent"
                                 isCircle
-                                title={collapsed ? "Expand saved record" : "Collapse saved record"}
+                                title={collapsed ? "Expand reviewed record" : "Collapse reviewed record"}
                                 aria-expanded={!collapsed}
                                 onClick={() => setExpandedSaved(collapsed)}
                             >
@@ -149,14 +156,32 @@ export function ReviewRecordEditor({ record, readOnly, ...props }: ReviewRecordP
                                     {state.waitingReason}
                                 </Text>
                             )}
+                            {state.canAccept && (
+                                <Button type="button" variant="primary" onClick={() => void state.review("ACCEPTED")}>
+                                    Accept
+                                </Button>
+                            )}
+                            {state.canReview && (
+                                <Button
+                                    type="button"
+                                    variant="silent"
+                                    onClick={() =>
+                                        void state.review(record.status === "REJECTED" ? "PENDING" : "REJECTED")
+                                    }
+                                >
+                                    {record.status === "REJECTED" ? "Undo rejection" : "Reject"}
+                                </Button>
+                            )}
                             {state.canDelete && (
                                 <Button type="button" variant="silent" onClick={() => void state.remove()}>
                                     Remove change
                                 </Button>
                             )}
-                            <Button type="submit" variant="primary" disabled={!state.canSave}>
-                                <Busy isBusy={state.busy}>Save</Busy>
-                            </Button>
+                            {!state.canAccept && (
+                                <Button type="submit" variant="primary" disabled={!state.canSave}>
+                                    <Busy isBusy={state.busy}>Save</Busy>
+                                </Button>
+                            )}
                         </Row>
                     )}
                     {state.error && (

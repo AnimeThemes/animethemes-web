@@ -5,15 +5,16 @@ import { useMutation } from "@apollo/client/react";
 
 import { Column } from "@/components/box/Flex";
 import { Button } from "@/components/button/Button";
+import { SubmissionStatusBadge } from "@/components/tag/SubmissionStatusBadge";
 import { Text } from "@/components/text/Text";
 import { Toast } from "@/components/toast/Toast";
 import { Busy } from "@/components/utils/Busy";
 import { useToasts } from "@/context/toastContext";
 import { graphql } from "@/graphql/generated";
 import type { ImageableType } from "@/graphql/generated/graphql";
-import { deleteSubmissionChange } from "@/lib/client/content";
+import { deleteSubmissionChange, reviewSubmissionChange } from "@/lib/client/content";
 import { getErrorMessage } from "@/utils/errorHandling";
-import type { ReviewProgress, ReviewSubmission } from "@/utils/submissionReview";
+import type { ReviewSubmission } from "@/utils/submissionReview";
 
 const PUBLISH_IMAGE_SUBMISSION_MUTATION = graphql(`
     mutation PublishImageSubmission($input: PublishImageSubmissionInput!) {
@@ -36,7 +37,7 @@ const StyledPreview = styled.img`
     border-radius: 6px;
 `;
 
-type ImageComparison = ReviewSubmission["images"][number];
+type ImageChange = ReviewSubmission["images"][number];
 
 interface ImageTarget {
     label: string;
@@ -44,18 +45,17 @@ interface ImageTarget {
     blockedReason?: string;
 }
 
-function resolveTarget(comparison: ImageComparison, progress: ReviewProgress, animeId?: number): ImageTarget {
-    const { artist, artistSubmission, studio, studioSubmission } = comparison.submission;
+function resolveTarget(change: ImageChange, animeId?: number): ImageTarget {
+    const { artistSubmission, studioSubmission } = change;
+    const artist = change.artist ?? change.artistChange?.artist;
+    const studio = change.studio ?? change.studioChange?.studio;
 
     if (artist) {
         return { label: `Artist · ${artist.name.main}`, entity: { artist: artist.id } };
     }
 
     if (artistSubmission) {
-        const saved = progress[`draft:artist:${artistSubmission.id}`];
-        return saved
-            ? { label: `Artist · ${artistSubmission.name.main}`, entity: { artist: saved.id } }
-            : { label: `New artist · ${artistSubmission.name.main}`, blockedReason: "Save the artist first." };
+        return { label: `New artist · ${artistSubmission.name.main}`, blockedReason: "Save the artist first." };
     }
 
     if (studio) {
@@ -63,10 +63,7 @@ function resolveTarget(comparison: ImageComparison, progress: ReviewProgress, an
     }
 
     if (studioSubmission) {
-        const saved = progress[`draft:studio:${studioSubmission.id}`];
-        return saved
-            ? { label: `Studio · ${studioSubmission.name}`, entity: { studio: saved.id } }
-            : { label: `New studio · ${studioSubmission.name}`, blockedReason: "Save the studio first." };
+        return { label: `New studio · ${studioSubmission.name}`, blockedReason: "Save the studio first." };
     }
 
     return animeId === undefined
@@ -75,13 +72,13 @@ function resolveTarget(comparison: ImageComparison, progress: ReviewProgress, an
 }
 
 function ImageReviewItem({
-    comparison,
+    change,
     target,
     readOnly,
     canRemove,
     onPublished,
 }: {
-    comparison: ImageComparison;
+    change: ImageChange;
     target: ImageTarget;
     readOnly: boolean;
     canRemove: boolean;
@@ -91,8 +88,9 @@ function ImageReviewItem({
     const [publish, { loading }] = useMutation(PUBLISH_IMAGE_SUBMISSION_MUTATION);
     const [removing, setRemoving] = useState(false);
     const [error, setError] = useState<string>();
-    const draft = comparison.submission.imageSubmission;
-    const link = comparison.image?.link ?? draft?.link;
+    const draft = change.imageSubmission;
+    const rejected = change.status === "REJECTED";
+    const link = change.image?.link ?? draft?.link;
 
     async function handlePublish() {
         if (!draft || !target.entity) return;
@@ -107,12 +105,25 @@ function ImageReviewItem({
         }
     }
 
+    async function handleReview() {
+        setRemoving(true);
+        setError(undefined);
+        try {
+            await reviewSubmissionChange({ id: change.id, status: rejected ? "PENDING" : "REJECTED" });
+            await onPublished();
+        } catch (error) {
+            setError(getErrorMessage(error, "Unable to review the image."));
+        } finally {
+            setRemoving(false);
+        }
+    }
+
     async function handleRemove() {
         setRemoving(true);
         setError(undefined);
         try {
-            await deleteSubmissionChange(comparison.id);
-            dispatchToast(`image-remove-${comparison.id}`, <Toast>Image removed.</Toast>);
+            await deleteSubmissionChange(change.id);
+            dispatchToast(`image-remove-${change.id}`, <Toast>Image removed.</Toast>);
             await onPublished();
         } catch (error) {
             setError(getErrorMessage(error, "Unable to remove the image."));
@@ -131,27 +142,32 @@ function ImageReviewItem({
             <Text variant="small" wrapAnywhere>
                 {target.label}
             </Text>
-            {comparison.image ? (
-                <Text variant="small" color="text-primary">
-                    Published
-                </Text>
+            {change.status !== "PENDING" && (readOnly || change.status !== "REJECTED") ? (
+                <SubmissionStatusBadge status={change.status} />
             ) : canRemove ? (
                 <Button type="button" variant="silent" disabled={removing} onClick={() => void handleRemove()}>
                     <Busy isBusy={removing}>Remove</Busy>
                 </Button>
             ) : readOnly ? (
-                <Text variant="small" color="text-muted">
-                    Pending
-                </Text>
+                <SubmissionStatusBadge status={change.status} />
             ) : (
                 <>
+                    {rejected && <SubmissionStatusBadge status={change.status} />}
                     <Button
                         type="button"
                         variant="primary"
-                        disabled={loading || !draft || !target.entity}
+                        disabled={loading || removing || rejected || !draft || !target.entity}
                         onClick={() => void handlePublish()}
                     >
                         <Busy isBusy={loading}>Publish</Busy>
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="silent"
+                        disabled={loading || removing}
+                        onClick={() => void handleReview()}
+                    >
+                        <Busy isBusy={removing}>{rejected ? "Undo rejection" : "Reject"}</Busy>
                     </Button>
                     {target.blockedReason && (
                         <Text variant="small" color="text-muted">
@@ -171,7 +187,6 @@ function ImageReviewItem({
 
 interface SubmissionImageReviewProps {
     submission: ReviewSubmission;
-    progress: ReviewProgress;
     animeId?: number;
     readOnly: boolean;
     canRemove?: boolean;
@@ -180,7 +195,6 @@ interface SubmissionImageReviewProps {
 
 export function SubmissionImageEditor({
     submission,
-    progress,
     animeId,
     readOnly,
     canRemove = false,
@@ -194,11 +208,11 @@ export function SubmissionImageEditor({
                 The small cover is generated when the image is published.
             </Text>
             <StyledImageGrid>
-                {submission.images.map((comparison) => (
+                {submission.images.map((change) => (
                     <ImageReviewItem
-                        key={comparison.submission.id}
-                        comparison={comparison}
-                        target={resolveTarget(comparison, progress, animeId)}
+                        key={change.id}
+                        change={change}
+                        target={resolveTarget(change, animeId)}
                         readOnly={readOnly}
                         canRemove={canRemove}
                         onPublished={onPublished}

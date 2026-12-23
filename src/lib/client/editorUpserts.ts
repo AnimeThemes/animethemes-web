@@ -84,7 +84,7 @@ const SUBMISSION_REFERENCE_FIELDS: Partial<Record<string, string>> = {
     themeId: "themeSubmissionId",
 };
 
-const SUBMISSION_COMPARISONS = new Set<ContentStep["operation"]>([
+const SUBMISSION_CHANGES = new Set<ContentStep["operation"]>([
     "saveTheme",
     "saveEntry",
     "saveSongStaff",
@@ -95,9 +95,6 @@ const SUBMISSION_COMPARISONS = new Set<ContentStep["operation"]>([
     "uploadImage",
     "saveArtistMember",
     "saveThemeStaff",
-]);
-
-const SUBMISSION_DRAFTS = new Set<ContentStep["operation"]>([
     "saveSong",
     "saveThemeGroup",
     "saveArtist",
@@ -109,7 +106,7 @@ export const ARTIST_EDITOR_ROOT = "artist-root";
 
 export interface SubmissionTarget {
     id: number;
-    draftId?: number;
+    changeId?: number;
 }
 
 function animeInput(anime: AnimeFormFields) {
@@ -723,10 +720,7 @@ async function applySteps(
     for (const step of steps) {
         try {
             const resolved = resolveReferences(step.input, progress, isSubmission);
-            const needsSubmission =
-                isSubmission &&
-                step.key !== rootKey &&
-                (SUBMISSION_COMPARISONS.has(step.operation) || SUBMISSION_DRAFTS.has(step.operation));
+            const needsSubmission = isSubmission && step.key !== rootKey && SUBMISSION_CHANGES.has(step.operation);
             const submissionId = needsSubmission ? progress.get(rootKey)?.id : undefined;
 
             if (needsSubmission && submissionId === undefined) {
@@ -774,10 +768,10 @@ async function appendToSubmission(
         const input = Object.fromEntries(Object.entries(root.input).filter(([key]) => key !== "submissionSources"));
 
         if (hasChanges(input)) {
-            await saveContent(root.operation as SaveOperation, undefined, {
+            await saveContent(root.operation as SaveOperation, root.operation === "saveArtist" ? root.id : undefined, {
                 ...input,
                 submissionId: target.id,
-                ...(target.draftId === undefined ? {} : { draftId: target.draftId }),
+                ...(target.changeId === undefined ? {} : { changeId: target.changeId }),
             });
         }
 

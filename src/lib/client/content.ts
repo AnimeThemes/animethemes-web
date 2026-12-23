@@ -200,7 +200,14 @@ const DELETE_SUBMISSION_CHANGE_MUTATION = graphql(`
     }
 `);
 
+const REVIEW_SUBMISSION_CHANGE_MUTATION = graphql(`
+    mutation ReviewSubmissionChange($id: Int!, $status: SubmissionChangeStatus!) {
+        reviewSubmissionChange(id: $id, status: $status)
+    }
+`);
+
 export type SaveOperation = keyof typeof SAVE_MUTATIONS;
+export type ReviewSubmissionChangeInput = VariablesOf<typeof REVIEW_SUBMISSION_CHANGE_MUTATION>;
 export type SaveInput<K extends SaveOperation> = VariablesOf<(typeof SAVE_MUTATIONS)[K]>["input"];
 export type DeletableKind = keyof typeof DELETE_MUTATIONS;
 export type UploadImageInput = VariablesOf<typeof UPLOAD_IMAGE_MUTATION>["input"];
@@ -249,6 +256,18 @@ export async function deleteSubmissionChange(id: number) {
 
     if (!data?.deleteSubmissionChange) {
         throw new Error(`The server did not remove change #${id}.`);
+    }
+}
+
+export async function reviewSubmissionChange(variables: ReviewSubmissionChangeInput) {
+    const { data } = await client.mutate({
+        mutation: REVIEW_SUBMISSION_CHANGE_MUTATION,
+        variables,
+        fetchPolicy: "no-cache",
+    });
+
+    if (!data?.reviewSubmissionChange) {
+        throw new Error(`The server did not review change #${variables.id}.`);
     }
 }
 

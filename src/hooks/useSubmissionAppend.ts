@@ -22,20 +22,20 @@ const USE_SUBMISSION_APPEND_QUERY = graphql(`
             artist {
                 id
             }
-            artistSubmission {
+            rootChange {
                 id
-            }
-            animeSubmission {
-                id
-                slug
-                year
-                season
-                format
-                synopsis
-                title {
-                    romaji
-                    english
-                    native
+                animeSubmission {
+                    id
+                    slug
+                    year
+                    season
+                    format
+                    synopsis
+                    title {
+                        romaji
+                        english
+                        native
+                    }
                 }
             }
         }

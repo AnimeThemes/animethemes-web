@@ -44,12 +44,6 @@ export const SUBMISSION_SUMMARY_CARD_SUBMISSION = graphql(`
                 ...extractImagesImage
             }
         }
-        animeSubmission {
-            id
-            title {
-                romaji
-            }
-        }
         artist {
             id
             slug
@@ -60,10 +54,19 @@ export const SUBMISSION_SUMMARY_CARD_SUBMISSION = graphql(`
                 ...extractImagesImage
             }
         }
-        artistSubmission {
+        rootChange {
             id
-            name {
-                main
+            animeSubmission {
+                id
+                title {
+                    romaji
+                }
+            }
+            artistSubmission {
+                id
+                name {
+                    main
+                }
             }
         }
     }

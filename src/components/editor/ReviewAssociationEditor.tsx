@@ -12,14 +12,15 @@ import { ReviewRecordEditor } from "@/components/editor/ReviewRecordEditor";
 import { ReviewRecordForm } from "@/components/form/ReviewRecordForm";
 import { Icon } from "@/components/icon/Icon";
 import { ReviewRecordGroup } from "@/components/layout/ReviewRecordGroup";
+import { submissionStatusLabels } from "@/components/tag/SubmissionStatusBadge";
 import { Text } from "@/components/text/Text";
 import { Busy } from "@/components/utils/Busy";
+import type { SubmissionChangeStatus } from "@/graphql/generated/graphql";
 import { type ReviewRecordState, type ReviewSaveProps, useReviewRecord } from "@/hooks/useReviewRecord";
 import {
     getReviewEntityChoice,
     type ReviewBlock,
     type ReviewEntityChoice,
-    type ReviewProgress,
     type ReviewRecord,
     type ReviewValues,
 } from "@/utils/submissionReview";
@@ -40,10 +41,9 @@ type AssociationKind = "series" | "studio";
 
 interface ReviewAssociationProps extends ReviewSaveProps {
     block: ReviewBlock;
-    progress?: ReviewProgress;
 }
 
-export function ReviewAssociationEditor({ block, progress, ...props }: ReviewAssociationProps) {
+export function ReviewAssociationEditor({ block, ...props }: ReviewAssociationProps) {
     const link = block.records.find((record) => record.kind === "animeSeries" || record.kind === "animeStudio");
     const draft = block.records.find((record) => record.kind === "series" || record.kind === "studio");
     const resources = block.records.filter((record) => record.kind === "resource");
@@ -57,19 +57,14 @@ export function ReviewAssociationEditor({ block, progress, ...props }: ReviewAss
     return (
         <Column style={{ "--gap": "12px" }}>
             {draft ? (
-                <DraftAssociation kind={kind} link={link} draft={draft} progress={progress} {...props} />
+                <DraftAssociation kind={kind} link={link} draft={draft} {...props} />
             ) : (
-                <ExistingAssociation kind={kind} link={link} progress={progress} {...props} />
+                <ExistingAssociation kind={kind} link={link} {...props} />
             )}
             {resources.length > 0 && (
                 <ReviewRecordGroup>
                     {resources.map((record) => (
-                        <ReviewRecordEditor
-                            key={record.key}
-                            record={record}
-                            saved={progress?.[record.key]}
-                            {...props}
-                        />
+                        <ReviewRecordEditor key={record.key} record={record} {...props} />
                     ))}
                 </ReviewRecordGroup>
             )}
@@ -133,14 +128,47 @@ function LinkAction({ kind, link, ready, readOnly }: LinkActionProps) {
     );
 }
 
+interface RejectActionProps {
+    record: ReviewRecord;
+    changes: Array<ReviewRecordState>;
+}
+
+function RejectAction({ record, changes }: RejectActionProps) {
+    const reviewable = changes.filter((change) => change.canReview);
+
+    if (!reviewable.length) {
+        return null;
+    }
+
+    const status = record.status === "REJECTED" ? "PENDING" : "REJECTED";
+
+    async function review(next: SubmissionChangeStatus) {
+        for (const change of reviewable) {
+            await change.review(next);
+        }
+    }
+
+    return (
+        <>
+            {reviewable.every((change) => change.canAccept) && (
+                <Button type="button" variant="primary" onClick={() => void review("ACCEPTED")}>
+                    Accept
+                </Button>
+            )}
+            <Button type="button" variant="silent" onClick={() => void review(status)}>
+                {status === "PENDING" ? "Undo rejection" : "Reject"}
+            </Button>
+        </>
+    );
+}
+
 interface ExistingAssociationProps extends ReviewSaveProps {
     kind: AssociationKind;
     link: ReviewRecord;
-    progress?: ReviewProgress;
 }
 
-function ExistingAssociation({ kind, link: record, progress, ...props }: ExistingAssociationProps) {
-    const link = useReviewRecord({ record, saved: progress?.[record.key], ...props });
+function ExistingAssociation({ kind, link: record, ...props }: ExistingAssociationProps) {
+    const link = useReviewRecord({ record, ...props });
     const field = record.fields[0];
     const choice = getReviewEntityChoice(field, link.values[field.path]);
 
@@ -149,6 +177,7 @@ function ExistingAssociation({ kind, link: record, progress, ...props }: Existin
             <StyledCardRow $wrap>
                 <AssociationCard kind={kind} choice={choice ?? { label: "Unknown entity" }} draft={!!choice?.draft} />
                 <LinkAction kind={kind} link={link} ready readOnly={props.readOnly} />
+                <RejectAction record={record} changes={[link]} />
             </StyledCardRow>
             <Text variant="small" color={choice?.draft ? "text-warning" : "text-muted"}>
                 {choice?.draft ? "Draft" : "Existing record"}
@@ -171,10 +200,10 @@ interface DraftAssociationProps extends ExistingAssociationProps {
     draft: ReviewRecord;
 }
 
-function DraftAssociation({ kind, link: linkRecord, draft, progress, ...props }: DraftAssociationProps) {
+function DraftAssociation({ kind, link: linkRecord, draft, ...props }: DraftAssociationProps) {
     const [editing, setEditing] = useState(false);
-    const entity = useReviewRecord({ record: draft, saved: progress?.[draft.key], ...props });
-    const link = useReviewRecord({ record: linkRecord, saved: progress?.[linkRecord.key], ...props });
+    const entity = useReviewRecord({ record: draft, ...props });
+    const link = useReviewRecord({ record: linkRecord, ...props });
 
     const entitySaved = !entity.isNew && !entity.dirty && !entity.busy;
     const published = !props.readOnly && entitySaved;
@@ -182,11 +211,12 @@ function DraftAssociation({ kind, link: linkRecord, draft, progress, ...props }:
     const hint = entity.waitingReason || (!entitySaved ? "Save the draft before attaching it." : link.waitingReason);
     const error = entity.error || link.error;
 
-    let statusLabel = "Draft";
-
-    if (published) {
-        statusLabel = entity.savedMatches ? "Published draft" : "Draft matches existing";
-    }
+    const statusLabel =
+        draft.status && draft.status !== "PENDING"
+            ? submissionStatusLabels[draft.status]
+            : published
+              ? "Existing record"
+              : "Draft";
 
     return (
         <Column style={{ "--gap": "12px" }}>
@@ -217,6 +247,7 @@ function DraftAssociation({ kind, link: linkRecord, draft, progress, ...props }:
                         </>
                     )}
                     <LinkAction kind={kind} link={link} ready={entitySaved} readOnly={props.readOnly} />
+                    <RejectAction record={linkRecord} changes={[entity, link]} />
                 </Row>
             </StyledCardRow>
             <Text variant="small" color={published ? "text-muted" : "text-warning"}>
