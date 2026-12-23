@@ -87,7 +87,7 @@ export default function ArtistEditPage() {
         const artist = toEditableArtist(data.artist);
         const submission = append.submission && {
             id: append.submission.id,
-            draftId: append.submission.artistSubmission?.id,
+            changeId: append.submission.rootChange?.id,
         };
 
         content = (

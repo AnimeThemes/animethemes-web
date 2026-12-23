@@ -35,11 +35,31 @@ const SUBMISSION_DETAILS_QUERY = graphql(`
                 id
                 __typename
             }
+            songs {
+                id
+                __typename
+            }
+            artists {
+                id
+                __typename
+            }
+            groups {
+                id
+                __typename
+            }
             series {
                 id
                 __typename
             }
             studios {
+                id
+                __typename
+            }
+            animeSeries {
+                id
+                __typename
+            }
+            animeStudios {
                 id
                 __typename
             }
@@ -66,13 +86,19 @@ const SUBMISSION_COUNTS: Record<SubmissionType, Array<[label: string, key: Count
         ["Resources", "resources"],
         ["Themes", "themes"],
         ["Entries", "entries"],
+        ["Songs", "songs"],
+        ["Artists", "artists"],
+        ["Groups", "groups"],
         ["Song staff", "songStaffs"],
         ["Series", "series"],
+        ["Series links", "animeSeries"],
         ["Studios", "studios"],
+        ["Studio links", "animeStudios"],
     ],
     ARTIST: [
         ["Synonyms", "synonyms"],
         ["Resources", "resources"],
+        ["Artists", "artists"],
         ["Members", "artistMembers"],
     ],
 };

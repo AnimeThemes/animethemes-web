@@ -295,7 +295,7 @@ export function AnimeEditorPage({ slug }: { slug?: string }) {
     const submission = append.submission && { id: append.submission.id };
 
     if (!data?.anime) {
-        const draft = append.submission?.animeSubmission;
+        const draft = append.submission?.rootChange?.animeSubmission;
 
         return (
             <AnimeEditor

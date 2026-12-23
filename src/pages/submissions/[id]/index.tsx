@@ -28,13 +28,7 @@ import type { SubmissionStatus } from "@/graphql/generated/graphql";
 import useAuth from "@/hooks/useAuth";
 import { saveContent } from "@/lib/client/content";
 import { getErrorMessage } from "@/utils/errorHandling";
-import {
-    buildSubmissionReview,
-    keepAnimeIndependentProgress,
-    type ReviewProgress,
-    type ReviewSubmission,
-    type ReviewValues,
-} from "@/utils/submissionReview";
+import { buildSubmissionReview, type ReviewSubmission } from "@/utils/submissionReview";
 import {
     getSubmissionEditorHref,
     getSubmissionEntity,
@@ -49,6 +43,32 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
             type
             changedFields
             status
+            rootChange {
+                id
+                status
+                artistSubmission {
+                    id
+                    slug
+                    name {
+                        main
+                        native
+                    }
+                    information
+                }
+                animeSubmission {
+                    id
+                    slug
+                    year
+                    season
+                    format
+                    synopsis
+                    title {
+                        romaji
+                        english
+                        native
+                    }
+                }
+            }
             sources
             moderatorNotes
             submitter {
@@ -83,26 +103,98 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                 }
                 information
             }
-            artistSubmission {
+            songs {
                 id
-                slug
-                name {
-                    main
-                    native
+                status
+                parentId
+                song {
+                    ...SongSummaryCardSong
+                    id
+                    title {
+                        romaji
+                        native
+                    }
                 }
-                information
+                songSubmission {
+                    id
+                    title {
+                        romaji
+                        native
+                    }
+                }
             }
-            animeSubmission {
+            artists {
                 id
-                slug
-                year
-                season
-                format
-                synopsis
-                title {
-                    romaji
-                    english
-                    native
+                status
+                parentId
+                artist {
+                    ...ArtistSummaryCardArtist
+                    id
+                    slug
+                    name {
+                        main
+                        native
+                    }
+                    information
+                }
+                artistSubmission {
+                    id
+                    slug
+                    name {
+                        main
+                        native
+                    }
+                    information
+                }
+            }
+            groups {
+                id
+                status
+                parentId
+                group {
+                    id
+                    name
+                    slug
+                }
+                groupSubmission {
+                    id
+                    name
+                    slug
+                }
+            }
+            series {
+                id
+                status
+                parentId
+                series {
+                    id
+                    slug
+                    title {
+                        romaji
+                    }
+                }
+                seriesSubmission {
+                    id
+                    slug
+                    title {
+                        romaji
+                    }
+                }
+            }
+            studios {
+                id
+                status
+                parentId
+                studio {
+                    ...StudioSummaryCardStudio
+                    id
+                    slug
+                    name
+                }
+                studioSubmission {
+                    id
+                    slug
+                    name
                 }
             }
             themes {
@@ -126,14 +218,10 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                         slug
                     }
                 }
-                submission {
+                status
+                parentId
+                songChange {
                     id
-                    themeSubmission {
-                        id
-                        slug
-                        type
-                        sequence
-                    }
                     song {
                         ...SongSummaryCardSong
                         id
@@ -142,23 +230,45 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                             native
                         }
                     }
-                    songSubmission {
-                        id
-                        title {
-                            romaji
-                            native
-                        }
-                    }
+                }
+                groupChange {
+                    id
                     group {
                         id
                         name
                         slug
                     }
-                    groupSubmission {
-                        id
-                        name
-                        slug
+                }
+                themeSubmission {
+                    id
+                    slug
+                    type
+                    sequence
+                }
+                song {
+                    ...SongSummaryCardSong
+                    id
+                    title {
+                        romaji
+                        native
                     }
+                }
+                songSubmission {
+                    id
+                    title {
+                        romaji
+                        native
+                    }
+                }
+                group {
+                    id
+                    name
+                    slug
+                }
+                groupSubmission {
+                    id
+                    name
+                    slug
                 }
             }
             entries {
@@ -175,20 +285,19 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                     nsfw
                     spoiler
                 }
-                submission {
+                status
+                parentId
+                themeSubmission {
                     id
-                    themeSubmission {
-                        id
-                        slug
-                    }
-                    entrySubmission {
-                        id
-                        version
-                        episodes
-                        notes
-                        nsfw
-                        spoiler
-                    }
+                    slug
+                }
+                entrySubmission {
+                    id
+                    version
+                    episodes
+                    notes
+                    nsfw
+                    spoiler
                 }
             }
             songStaffs {
@@ -230,14 +339,10 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                         information
                     }
                 }
-                submission {
+                status
+                parentId
+                songChange {
                     id
-                    role
-                    alias
-                    as
-                    memberAlias
-                    memberAs
-                    relevance
                     song {
                         ...SongSummaryCardSong
                         id
@@ -246,13 +351,9 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                             native
                         }
                     }
-                    songSubmission {
-                        id
-                        title {
-                            romaji
-                            native
-                        }
-                    }
+                }
+                artistChange {
+                    id
                     artist {
                         ...ArtistSummaryCardArtist
                         id
@@ -263,16 +364,10 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                         }
                         information
                     }
-                    artistSubmission {
-                        id
-                        slug
-                        name {
-                            main
-                            native
-                        }
-                        information
-                    }
-                    member {
+                }
+                memberChange {
+                    id
+                    artist {
                         ...ArtistSummaryCardArtist
                         id
                         slug
@@ -282,15 +377,65 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                         }
                         information
                     }
-                    memberSubmission {
-                        id
-                        slug
-                        name {
-                            main
-                            native
-                        }
-                        information
+                }
+                role
+                alias
+                as
+                memberAlias
+                memberAs
+                relevance
+                song {
+                    ...SongSummaryCardSong
+                    id
+                    title {
+                        romaji
+                        native
                     }
+                }
+                songSubmission {
+                    id
+                    title {
+                        romaji
+                        native
+                    }
+                }
+                artist {
+                    ...ArtistSummaryCardArtist
+                    id
+                    slug
+                    name {
+                        main
+                        native
+                    }
+                    information
+                }
+                artistSubmission {
+                    id
+                    slug
+                    name {
+                        main
+                        native
+                    }
+                    information
+                }
+                member {
+                    ...ArtistSummaryCardArtist
+                    id
+                    slug
+                    name {
+                        main
+                        native
+                    }
+                    information
+                }
+                memberSubmission {
+                    id
+                    slug
+                    name {
+                        main
+                        native
+                    }
+                    information
                 }
             }
             themeStaffs {
@@ -315,15 +460,10 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                         information
                     }
                 }
-                submission {
+                status
+                parentId
+                artistChange {
                     id
-                    role
-                    alias
-                    relevance
-                    themeSubmission {
-                        id
-                        slug
-                    }
                     artist {
                         ...ArtistSummaryCardArtist
                         id
@@ -334,15 +474,32 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                         }
                         information
                     }
-                    artistSubmission {
-                        id
-                        slug
-                        name {
-                            main
-                            native
-                        }
-                        information
+                }
+                role
+                alias
+                relevance
+                themeSubmission {
+                    id
+                    slug
+                }
+                artist {
+                    ...ArtistSummaryCardArtist
+                    id
+                    slug
+                    name {
+                        main
+                        native
                     }
+                    information
+                }
+                artistSubmission {
+                    id
+                    slug
+                    name {
+                        main
+                        native
+                    }
+                    information
                 }
             }
             artistMembers {
@@ -374,12 +531,10 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                         information
                     }
                 }
-                submission {
+                status
+                parentId
+                artistChange {
                     id
-                    alias
-                    as
-                    notes
-                    relevance
                     artist {
                         ...ArtistSummaryCardArtist
                         id
@@ -390,16 +545,10 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                         }
                         information
                     }
-                    artistSubmission {
-                        id
-                        slug
-                        name {
-                            main
-                            native
-                        }
-                        information
-                    }
-                    member {
+                }
+                memberChange {
+                    id
+                    artist {
                         ...ArtistSummaryCardArtist
                         id
                         slug
@@ -409,18 +558,51 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                         }
                         information
                     }
-                    memberSubmission {
-                        id
-                        slug
-                        name {
-                            main
-                            native
-                        }
-                        information
+                }
+                alias
+                as
+                notes
+                relevance
+                artist {
+                    ...ArtistSummaryCardArtist
+                    id
+                    slug
+                    name {
+                        main
+                        native
                     }
+                    information
+                }
+                artistSubmission {
+                    id
+                    slug
+                    name {
+                        main
+                        native
+                    }
+                    information
+                }
+                member {
+                    ...ArtistSummaryCardArtist
+                    id
+                    slug
+                    name {
+                        main
+                        native
+                    }
+                    information
+                }
+                memberSubmission {
+                    id
+                    slug
+                    name {
+                        main
+                        native
+                    }
+                    information
                 }
             }
-            series {
+            animeSeries {
                 id
                 animeSeries {
                     id
@@ -432,7 +614,9 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                         }
                     }
                 }
-                submission {
+                status
+                parentId
+                seriesChange {
                     id
                     series {
                         id
@@ -441,16 +625,23 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                             romaji
                         }
                     }
-                    seriesSubmission {
-                        id
-                        slug
-                        title {
-                            romaji
-                        }
+                }
+                series {
+                    id
+                    slug
+                    title {
+                        romaji
+                    }
+                }
+                seriesSubmission {
+                    id
+                    slug
+                    title {
+                        romaji
                     }
                 }
             }
-            studios {
+            animeStudios {
                 id
                 animeStudio {
                     id
@@ -461,7 +652,9 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                         name
                     }
                 }
-                submission {
+                status
+                parentId
+                studioChange {
                     id
                     studio {
                         ...StudioSummaryCardStudio
@@ -469,11 +662,17 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                         slug
                         name
                     }
-                    studioSubmission {
-                        id
-                        slug
-                        name
-                    }
+                }
+                studio {
+                    ...StudioSummaryCardStudio
+                    id
+                    slug
+                    name
+                }
+                studioSubmission {
+                    id
+                    slug
+                    name
                 }
             }
             images {
@@ -482,32 +681,47 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                     id
                     link
                 }
-                submission {
+                status
+                parentId
+                artistChange {
                     id
-                    imageSubmission {
-                        id
-                        link
-                    }
                     artist {
                         id
                         name {
                             main
                         }
                     }
-                    artistSubmission {
-                        id
-                        name {
-                            main
-                        }
-                    }
+                }
+                studioChange {
+                    id
                     studio {
                         id
                         name
                     }
-                    studioSubmission {
-                        id
-                        name
+                }
+                imageSubmission {
+                    id
+                    link
+                }
+                artist {
+                    id
+                    name {
+                        main
                     }
+                }
+                artistSubmission {
+                    id
+                    name {
+                        main
+                    }
+                }
+                studio {
+                    id
+                    name
+                }
+                studioSubmission {
+                    id
+                    name
                 }
             }
             synonyms {
@@ -517,24 +731,23 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                     text
                     language
                 }
-                submission {
+                status
+                parentId
+                synonymSubmission {
                     id
-                    synonymSubmission {
-                        id
-                        text
-                        language
+                    text
+                    language
+                }
+                artist {
+                    id
+                    name {
+                        main
                     }
-                    artist {
-                        id
-                        name {
-                            main
-                        }
-                    }
-                    artistSubmission {
-                        id
-                        name {
-                            main
-                        }
+                }
+                artistSubmission {
+                    id
+                    name {
+                        main
                     }
                 }
             }
@@ -555,53 +768,52 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                         slug
                     }
                 }
-                submission {
+                status
+                parentId
+                resourceSubmission {
                     id
-                    resourceSubmission {
-                        id
-                        link
-                        site
-                        externalId
-                        as
+                    link
+                    site
+                    externalId
+                    as
+                }
+                entrySubmission {
+                    id
+                    version
+                }
+                artist {
+                    id
+                    name {
+                        main
                     }
-                    entrySubmission {
-                        id
-                        version
+                }
+                artistSubmission {
+                    id
+                    name {
+                        main
                     }
-                    artist {
-                        id
-                        name {
-                            main
-                        }
+                }
+                song {
+                    id
+                    title {
+                        romaji
+                        native
                     }
-                    artistSubmission {
-                        id
-                        name {
-                            main
-                        }
+                }
+                songSubmission {
+                    id
+                    title {
+                        romaji
+                        native
                     }
-                    song {
-                        id
-                        title {
-                            romaji
-                            native
-                        }
-                    }
-                    songSubmission {
-                        id
-                        title {
-                            romaji
-                            native
-                        }
-                    }
-                    studio {
-                        id
-                        name
-                    }
-                    studioSubmission {
-                        id
-                        name
-                    }
+                }
+                studio {
+                    id
+                    name
+                }
+                studioSubmission {
+                    id
+                    name
                 }
             }
         }
@@ -673,7 +885,6 @@ function isReviewable(status: SubmissionStatus) {
 }
 
 function SubmissionReview({ id, userId, canModerate }: SubmissionReviewProps) {
-    const [progress, setProgress] = useState<ReviewProgress>({});
     const { data, loading, error, refetch } = useQuery(SUBMISSION_REVIEW_PAGE_QUERY, {
         variables: { id },
         fetchPolicy: "no-cache",
@@ -702,7 +913,7 @@ function SubmissionReview({ id, userId, canModerate }: SubmissionReviewProps) {
     const canEdit = !canModerate && submission.submitter?.id === userId && submission.status === "PENDING";
     const readOnly = !canReview && !canEdit;
     const draftSubmissionId = canEdit ? submission.id : undefined;
-    const plan = buildSubmissionReview(submission, canReview ? progress : {});
+    const plan = buildSubmissionReview(submission);
     const appendHref = getSubmissionEditorHref(submission);
 
     async function fetchLatest() {
@@ -719,31 +930,6 @@ function SubmissionReview({ id, userId, canModerate }: SubmissionReviewProps) {
         if (!latest || (canEdit ? latest.status !== "PENDING" : !isReviewable(latest.status))) {
             throw new Error("This submission can no longer be edited.");
         }
-    }
-
-    async function handleRecordSaved(key: string, id: number, values: ReviewValues) {
-        if (canReview) {
-            setProgress((previous) => ({ ...previous, [key]: { id, values } }));
-        }
-
-        await refetch();
-    }
-
-    async function handleModerationSaved() {
-        const saved = await fetchLatest();
-
-        if (saved && !isReviewable(saved.status)) {
-            setProgress({});
-        } else if (
-            isAnime &&
-            saved?.anime &&
-            plan.root.publishedId !== undefined &&
-            saved.anime.id !== plan.root.publishedId
-        ) {
-            setProgress((previous) => keepAnimeIndependentProgress(submission, previous));
-        }
-
-        return saved;
     }
 
     return (
@@ -785,9 +971,8 @@ function SubmissionReview({ id, userId, canModerate }: SubmissionReviewProps) {
                         plan={plan}
                         readOnly={readOnly}
                         submissionId={draftSubmissionId}
-                        progress={canReview ? progress : undefined}
                         onBeforeSave={ensureEditable}
-                        onSaved={handleRecordSaved}
+                        onSaved={refetch}
                         onDeleted={refetch}
                         extraSections={
                             submission.images.length
@@ -799,7 +984,6 @@ function SubmissionReview({ id, userId, canModerate }: SubmissionReviewProps) {
                                           content: (
                                               <SubmissionImageEditor
                                                   submission={submission}
-                                                  progress={progress}
                                                   animeId={isAnime ? plan.root.publishedId : undefined}
                                                   readOnly={!canReview}
                                                   canRemove={canEdit}
@@ -816,11 +1000,7 @@ function SubmissionReview({ id, userId, canModerate }: SubmissionReviewProps) {
                     {!canReview ? (
                         <SubmissionModerationDetails submission={submission} canModerate={canModerate} />
                     ) : (
-                        <SubmissionModerationForm
-                            submission={submission}
-                            savedAnime={progress.anime}
-                            onSaved={handleModerationSaved}
-                        />
+                        <SubmissionModerationForm submission={submission} onSaved={fetchLatest} />
                     )}
                 </StyledModerationPanel>
             </StyledReviewLayout>

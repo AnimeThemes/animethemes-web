@@ -19,7 +19,7 @@ import useAuth from "@/hooks/useAuth";
 import useModerators from "@/hooks/useModerators";
 import { searchAnime } from "@/lib/client/search";
 import { getErrorMessage } from "@/utils/errorHandling";
-import type { ReviewProgress, ReviewSubmission } from "@/utils/submissionReview";
+import type { ReviewSubmission } from "@/utils/submissionReview";
 import { SUBMISSION_TYPES } from "@/utils/submissionTypes";
 
 const SAVE_ANIME_SUBMISSION_REVIEW_MUTATION = graphql(`
@@ -34,19 +34,6 @@ const SAVE_ARTIST_SUBMISSION_REVIEW_MUTATION = graphql(`
     mutation SaveArtistSubmissionReview($input: SaveArtistInput!) {
         saveArtist(input: $input) {
             id
-        }
-    }
-`);
-
-const SUBMISSION_MODERATION_FORM_ANIME_QUERY = graphql(`
-    query SubmissionModerationFormAnime($slug: String!) {
-        anime(slug: $slug) {
-            ...AnimeSummaryCardAnime
-            id
-            slug
-            title {
-                romaji
-            }
         }
     }
 `);
@@ -68,10 +55,8 @@ const SAVE_REVIEW: Record<SubmissionType, (input: SubmissionReviewInput, linkedI
 
 interface LinkFieldProps {
     submission: ReviewSubmission;
-    savedRecord?: ReviewProgress[string];
     disabled: boolean;
     onChange: (linkedId?: number) => void;
-    onError: (message?: string) => void;
 }
 
 function EntityLinkField({ submission }: LinkFieldProps) {
@@ -83,61 +68,27 @@ function EntityLinkField({ submission }: LinkFieldProps) {
     );
 }
 
-function AnimeLinkField({ submission, savedRecord, disabled, onChange, onError }: LinkFieldProps) {
+function AnimeLinkField({ submission, disabled, onChange }: LinkFieldProps) {
     const [selectedAnime, setSelectedAnime] = useState<AnimeReference>();
     const [searchingAnime, setSearchingAnime] = useState(false);
-    const [loading, setLoading] = useState(false);
 
     const anime = selectedAnime ?? submission.anime;
     const animeChanged = anime?.id !== submission.anime?.id;
-    const savedAnimeSlug = typeof savedRecord?.values.slug === "string" ? savedRecord.values.slug : undefined;
-    const canUseSavedAnime = !!savedRecord && !!savedAnimeSlug && savedRecord.id !== anime?.id;
 
     function select(next?: AnimeReference) {
         setSelectedAnime(next);
         onChange(next && next.id !== submission.anime?.id ? next.id : undefined);
     }
 
-    async function selectSavedAnime() {
-        if (!savedRecord || !savedAnimeSlug) return;
-
-        setLoading(true);
-        onError(undefined);
-        try {
-            const { data } = await client.query({
-                query: SUBMISSION_MODERATION_FORM_ANIME_QUERY,
-                variables: { slug: savedAnimeSlug },
-                fetchPolicy: "no-cache",
-            });
-            if (data?.anime?.id !== savedRecord.id) throw new Error("Unable to find the saved anime.");
-            select(data.anime);
-        } catch (error) {
-            onError(getErrorMessage(error, "Unable to find the saved anime."));
-        } finally {
-            setLoading(false);
-        }
-    }
-
     return (
         <Column style={{ "--gap": "8px" }}>
             <Row style={{ "--align-items": "center", "--justify-content": "space-between", "--gap": "8px" }}>
                 <Text>Linked anime</Text>
-                <Text
-                    as="button"
-                    type="button"
-                    link
-                    disabled={disabled || loading}
-                    onClick={() => setSearchingAnime(true)}
-                >
+                <Text as="button" type="button" link disabled={disabled} onClick={() => setSearchingAnime(true)}>
                     {anime ? "Change anime" : "Attach anime"}
                 </Text>
             </Row>
             {anime ? <AnimeSummaryCard anime={anime} /> : <Text color="text-muted">Unlinked</Text>}
-            {canUseSavedAnime && (
-                <Button type="button" disabled={disabled || loading} onClick={selectSavedAnime}>
-                    <Busy isBusy={loading}>Use saved anime</Busy>
-                </Button>
-            )}
             {animeChanged && (
                 <Text as="button" type="button" link disabled={disabled} onClick={() => select(undefined)}>
                     Reset anime
@@ -168,11 +119,10 @@ const LINK_FIELDS: Record<SubmissionType, ComponentType<LinkFieldProps>> = {
 
 interface SubmissionModerationFormProps {
     submission: ReviewSubmission;
-    savedAnime?: ReviewProgress[string];
     onSaved: () => Promise<ReviewSubmission | null | undefined>;
 }
 
-export function SubmissionModerationForm({ submission, savedAnime, onSaved }: SubmissionModerationFormProps) {
+export function SubmissionModerationForm({ submission, onSaved }: SubmissionModerationFormProps) {
     const { me } = useAuth();
     const { moderators, loading: moderatorsLoading, error: moderatorsError } = useModerators();
     const LinkField = LINK_FIELDS[submission.type];
@@ -234,14 +184,7 @@ export function SubmissionModerationForm({ submission, savedAnime, onSaved }: Su
         <Column as="form" onSubmit={(event) => void handleSubmit(event)} style={{ "--gap": "20px" }}>
             <Text variant="h2">Moderation</Text>
 
-            <LinkField
-                key={linkKey}
-                submission={submission}
-                savedRecord={savedAnime}
-                disabled={busy}
-                onChange={setLinkedId}
-                onError={setError}
-            />
+            <LinkField key={linkKey} submission={submission} disabled={busy} onChange={setLinkedId} />
 
             <Column style={{ "--gap": "8px" }}>
                 <Row style={{ "--align-items": "center", "--justify-content": "space-between", "--gap": "8px" }}>

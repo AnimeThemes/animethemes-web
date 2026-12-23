@@ -4,9 +4,11 @@ import type { SaveOperation } from "@/lib/client/content";
 export interface SubmissionSubject {
     type: SubmissionType;
     anime?: { slug?: string; title: { romaji: string | null } } | null;
-    animeSubmission?: { title: { romaji: string | null } } | null;
     artist?: { slug?: string; name: { main: string | null } } | null;
-    artistSubmission?: { name: { main: string | null } } | null;
+    rootChange?: {
+        animeSubmission?: { title: { romaji: string | null } } | null;
+        artistSubmission?: { name: { main: string | null } } | null;
+    } | null;
 }
 
 export interface SubmissionTypeDefinition {
@@ -26,7 +28,7 @@ export const SUBMISSION_TYPES = {
         filterKey: "animeId",
         saveOperation: "saveAnime",
         title: (submission) =>
-            submission.animeSubmission?.title.romaji || submission.anime?.title.romaji || "Untitled anime",
+            submission.rootChange?.animeSubmission?.title.romaji || submission.anime?.title.romaji || "Untitled anime",
         entityHref: (slug) => `/anime/${slug}`,
         editorHref: (slug) => (slug ? `/anime/${slug}/edit` : "/anime/new"),
     },
@@ -36,7 +38,7 @@ export const SUBMISSION_TYPES = {
         filterKey: "artistId",
         saveOperation: "saveArtist",
         title: (submission) =>
-            submission.artistSubmission?.name.main || submission.artist?.name.main || "Unnamed artist",
+            submission.rootChange?.artistSubmission?.name.main || submission.artist?.name.main || "Unnamed artist",
         entityHref: (slug) => `/artist/${slug}`,
         editorHref: (slug) => slug && `/artist/${slug}/edit`,
     },

@@ -12,7 +12,7 @@ import { ReviewRecordGroup } from "@/components/layout/ReviewRecordGroup";
 import { Text } from "@/components/text/Text";
 import type { ReviewSaveProps } from "@/hooks/useReviewRecord";
 import theme from "@/theme";
-import type { ReviewBlock, ReviewProgress, ReviewSection, SubmissionReviewPlan } from "@/utils/submissionReview";
+import type { ReviewBlock, ReviewSection, SubmissionReviewPlan } from "@/utils/submissionReview";
 
 const StyledSectionNavigation = styled.nav`
     display: grid;
@@ -58,17 +58,16 @@ export interface ExtraReviewSection {
 
 interface ReviewContentEditorProps extends ReviewSaveProps {
     plan: SubmissionReviewPlan;
-    progress?: ReviewProgress;
     extraSections?: Array<ExtraReviewSection>;
 }
 
-export function ReviewContentEditor({ plan, progress, extraSections = [], ...props }: ReviewContentEditorProps) {
+export function ReviewContentEditor({ plan, extraSections = [], ...props }: ReviewContentEditorProps) {
     const sections = [
         ...plan.sections.map((section) => ({
             key: section.key,
             label: section.label,
             count: section.count,
-            content: <ReviewSectionContent section={section} progress={progress} {...props} />,
+            content: <ReviewSectionContent section={section} {...props} />,
         })),
         ...extraSections,
     ];
@@ -150,20 +149,20 @@ export function ReviewContentEditor({ plan, progress, extraSections = [], ...pro
 
 interface ReviewSectionContentProps extends ReviewSaveProps {
     section: ReviewSection;
-    progress?: ReviewProgress;
 }
 
-function ReviewSectionContent({ section, progress, ...props }: ReviewSectionContentProps) {
+function ReviewSectionContent({ section, ...props }: ReviewSectionContentProps) {
     const isAssociation = props.submissionId === undefined && (section.key === "series" || section.key === "studios");
 
     return section.groups.map((group) => (
         <Column key={group.label} style={{ "--gap": "12px" }}>
             {section.groups.length > 1 && <Text variant="h2">{group.label}</Text>}
             {group.blocks.map((block) =>
-                isAssociation && group.label !== "Resources" ? (
-                    <ReviewAssociationEditor key={block.key} block={block} progress={progress} {...props} />
+                isAssociation &&
+                block.records.some((record) => record.kind === "animeSeries" || record.kind === "animeStudio") ? (
+                    <ReviewAssociationEditor key={block.key} block={block} {...props} />
                 ) : (
-                    <ReviewBlockEditor key={block.key} block={block} progress={progress} {...props} />
+                    <ReviewBlockEditor key={block.key} block={block} {...props} />
                 ),
             )}
         </Column>
@@ -172,10 +171,9 @@ function ReviewSectionContent({ section, progress, ...props }: ReviewSectionCont
 
 interface ReviewBlockEditorProps extends ReviewSaveProps {
     block: ReviewBlock;
-    progress?: ReviewProgress;
 }
 
-function ReviewBlockEditor({ block, progress, ...props }: ReviewBlockEditorProps) {
+function ReviewBlockEditor({ block, ...props }: ReviewBlockEditorProps) {
     return (
         <ReviewRecordGroup>
             {block.title && (
@@ -184,7 +182,7 @@ function ReviewBlockEditor({ block, progress, ...props }: ReviewBlockEditorProps
                 </Text>
             )}
             {block.records.map((record) => (
-                <ReviewRecordEditor key={record.key} record={record} saved={progress?.[record.key]} {...props} />
+                <ReviewRecordEditor key={record.key} record={record} {...props} />
             ))}
         </ReviewRecordGroup>
     );
