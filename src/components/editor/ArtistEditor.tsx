@@ -2,8 +2,8 @@ import { type SubmitEvent, useRef, useState } from "react";
 import { useRouter } from "next/router";
 
 import { DeleteContentButton } from "@/components/button/DeleteContentButton";
+import { SubmissionSources } from "@/components/editor/SubmissionSources";
 import { type ArtistChoice, ArtistForm, type ArtistFormSection, toArtistChoice } from "@/components/form/ArtistForm";
-import { TextArea } from "@/components/form/TextArea";
 import { EditorLayout, FormSection, FormSectionTitle } from "@/components/layout/EditorLayout";
 import { ArtistPicker } from "@/components/picker/ArtistPicker";
 import { SubmissionList } from "@/components/submission/SubmissionList";
@@ -143,19 +143,7 @@ export function ArtistEditor({ target, isModerator, submission }: ArtistEditorPr
             ) : (
                 <>
                     {!isModerator && !submission && (
-                        <FormSection>
-                            <FormSectionTitle as="label" htmlFor="artist-submission-sources">
-                                Sources
-                            </FormSectionTitle>
-                            <TextArea
-                                id="artist-submission-sources"
-                                value={sources}
-                                onChange={(event) => setSources(event.target.value)}
-                                placeholder="Links or references supporting your submission"
-                                rows={4}
-                                required
-                            />
-                        </FormSection>
+                        <SubmissionSources id="artist-submission-sources" value={sources} onChange={setSources} />
                     )}
                     <FormSection>
                         {activeTab === "general" && <FormSectionTitle>General</FormSectionTitle>}
