@@ -8,6 +8,7 @@ import { DeleteContentButton } from "@/components/button/DeleteContentButton";
 import { Card } from "@/components/card/Card";
 import { StudioSummaryCard } from "@/components/card/StudioSummaryCard";
 import { SummaryCard } from "@/components/card/SummaryCard";
+import { SubmissionSources } from "@/components/editor/SubmissionSources";
 import { AnimeForm, type AnimeFormFields } from "@/components/form/AnimeForm";
 import { toArtistChoice } from "@/components/form/ArtistForm";
 import { ImageUploadField, type ImageUploadFields } from "@/components/form/ImageUploadField";
@@ -16,7 +17,6 @@ import { SeriesForm, type SeriesFormFields } from "@/components/form/SeriesForm"
 import { toSongChoice } from "@/components/form/SongForm";
 import { StudioForm, type StudioFormFields, toStudioDetails } from "@/components/form/StudioForm";
 import type { SynonymsFormFields } from "@/components/form/SynonymsForm";
-import { TextArea } from "@/components/form/TextArea";
 import type { ThemeFields } from "@/components/form/ThemeForm";
 import { ThemesForm } from "@/components/form/ThemesForm";
 import { EditorLayout, FormSection, FormSectionTitle, FormTabPanel } from "@/components/layout/EditorLayout";
@@ -539,19 +539,7 @@ function AnimeEditor({ target, isModerator, submission, initialAnime }: AnimeEdi
             }
         >
             {!isModerator && !submission && (
-                <FormSection>
-                    <FormSectionTitle as="label" htmlFor="submission-sources">
-                        Sources
-                    </FormSectionTitle>
-                    <TextArea
-                        id="submission-sources"
-                        value={sources}
-                        onChange={(event) => setSources(event.target.value)}
-                        placeholder="Links or references supporting your submission"
-                        rows={4}
-                        required
-                    />
-                </FormSection>
+                <SubmissionSources id="submission-sources" value={sources} onChange={setSources} />
             )}
             <FormTabPanel data-tab="general" hidden={activeTab !== "general"}>
                 <FormSection>
