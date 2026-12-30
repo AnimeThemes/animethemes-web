@@ -28,7 +28,6 @@ import { PlaylistEditDialog } from "@/components/dialog/PlaylistEditDialog";
 import { PlaylistRemoveDialog } from "@/components/dialog/PlaylistRemoveDialog";
 import { RegisterDialog } from "@/components/dialog/RegisterDialog";
 import { UserInformationDialog } from "@/components/dialog/UserInformationDialog";
-import { SubmissionTypeFilter } from "@/components/filter/SubmissionTypeFilter";
 import { Icon } from "@/components/icon/Icon";
 import { ProfileImage } from "@/components/image/ProfileImage";
 import { Listbox, ListboxOption } from "@/components/listbox/Listbox";
@@ -41,7 +40,6 @@ import { Text } from "@/components/text/Text";
 import { Busy } from "@/components/utils/Busy";
 import createApolloClient from "@/graphql/createApolloClient";
 import { type FragmentType, getFragmentData, graphql } from "@/graphql/generated";
-import type { SubmissionType } from "@/graphql/generated/graphql";
 import useAuth from "@/hooks/useAuth";
 import useSetting from "@/hooks/useSetting";
 import theme from "@/theme";
@@ -60,57 +58,6 @@ const StyledProfileGrid = styled.div`
         --columns: 1;
     }
 `;
-
-const PROFILE_SUBMISSIONS_QUERY = graphql(`
-    query ProfileSubmissions($type: SubmissionType) {
-        me {
-            id
-            submissions(pagination: { first: 3 }, type: $type, sort: [CREATED_AT_DESC]) {
-                nodes {
-                    id
-                    ...SubmissionSummaryCardSubmission
-                }
-            }
-        }
-    }
-`);
-
-function ProfileSubmissions({ username }: { username: string }) {
-    const [type, setType] = useState<SubmissionType | null>(null);
-    const { data, loading, error } = useQuery(PROFILE_SUBMISSIONS_QUERY, {
-        variables: { type },
-        fetchPolicy: "no-cache",
-    });
-    const submissions = data?.me?.submissions.nodes ?? [];
-
-    let content;
-    if (loading && !data) {
-        content = <Text role="status">Loading submissions…</Text>;
-    } else if (error) {
-        content = (
-            <Text role="alert" color="text-warning">
-                {error.message}
-            </Text>
-        );
-    } else if (submissions.length) {
-        content = <SubmissionTable submissions={submissions} type={type} hideModerator />;
-    } else {
-        content = <Text color="text-muted">You have not sent any submissions yet.</Text>;
-    }
-
-    return (
-        <Column style={{ "--gap": "24px", marginTop: 48 }}>
-            <Row $wrap style={{ "--justify-content": "space-between", "--align-items": "center", "--gap": "16px" }}>
-                <Text variant="h2">Submissions</Text>
-                <SubmissionTypeFilter value={type} onChange={setType} />
-            </Row>
-            <Column style={{ "--gap": "12px" }}>
-                {content}
-                <ViewAllLink href={`/user/${encodeURIComponent(username)}/submissions`} title="View all submissions" />
-            </Column>
-        </Column>
-    );
-}
 
 function ViewAllLink({ href, title }: { href: string; title: string }) {
     return (
@@ -231,6 +178,12 @@ export const PROFILE_PAGE_ME = graphql(`
                 ...WatchHistoryThemesWatchHistory
             }
         }
+        submissions(pagination: { first: 3 }, sort: [CREATED_AT_DESC]) {
+            nodes {
+                id
+                ...SubmissionSummaryCardSubmission
+            }
+        }
     }
 `);
 
@@ -249,8 +202,7 @@ interface ProfilePageProps extends SharedPageProps {
 export default function ProfilePage({ me: meFragment }: ProfilePageProps) {
     const { permissions } = useAuth();
     const { data } = useQuery(PROFILE_PAGE);
-
-    const me = getFragmentData(PROFILE_PAGE_ME, data ? data?.me : meFragment);
+    const me = getFragmentData(PROFILE_PAGE_ME, data ? data.me : meFragment);
 
     const [clearHistory] = useMutation(
         graphql(`
@@ -471,7 +423,22 @@ export default function ProfilePage({ me: meFragment }: ProfilePageProps) {
                     )}
                 </Column>
             </StyledProfileGrid>
-            {me ? <ProfileSubmissions username={me.name} /> : null}
+            {me && (
+                <Column style={{ "--gap": "24px", marginTop: 48 }}>
+                    <Text variant="h2">Submissions</Text>
+                    <Column style={{ "--gap": "12px" }}>
+                        {me.submissions.nodes.length ? (
+                            <SubmissionTable submissions={me.submissions.nodes} hideModerator />
+                        ) : (
+                            <Text color="text-muted">You have not sent any submissions yet.</Text>
+                        )}
+                        <ViewAllLink
+                            href={`/user/${encodeURIComponent(me.name)}/submissions`}
+                            title="View all submissions"
+                        />
+                    </Column>
+                </Column>
+            )}
         </>
     );
 }
