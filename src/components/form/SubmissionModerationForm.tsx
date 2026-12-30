@@ -3,6 +3,7 @@ import { type ComponentType, type SubmitEvent, useState } from "react";
 import { Column, Row } from "@/components/box/Flex";
 import { Button } from "@/components/button/Button";
 import { AnimeSummaryCard } from "@/components/card/AnimeSummaryCard";
+import { SubmissionModerationDetails } from "@/components/description-list/SubmissionModerationDetails";
 import { EntitySearchModal } from "@/components/dialog/EntitySearchModal";
 import { TextArea } from "@/components/form/TextArea";
 import { Listbox, ListboxOption } from "@/components/listbox/Listbox";
@@ -72,24 +73,27 @@ function AnimeLinkField({ submission, disabled, onChange }: LinkFieldProps) {
     const [selectedAnime, setSelectedAnime] = useState<AnimeReference>();
     const [searchingAnime, setSearchingAnime] = useState(false);
 
-    const anime = selectedAnime ?? submission.anime;
-    const animeChanged = anime?.id !== submission.anime?.id;
+    if (submission.anime) {
+        return <EntityLinkField submission={submission} disabled={disabled} onChange={onChange} />;
+    }
 
     function select(next?: AnimeReference) {
         setSelectedAnime(next);
-        onChange(next && next.id !== submission.anime?.id ? next.id : undefined);
+        onChange(next?.id);
     }
 
     return (
         <Column style={{ "--gap": "8px" }}>
             <Row style={{ "--align-items": "center", "--justify-content": "space-between", "--gap": "8px" }}>
                 <Text>Linked anime</Text>
-                <Text as="button" type="button" link disabled={disabled} onClick={() => setSearchingAnime(true)}>
-                    {anime ? "Change anime" : "Attach anime"}
-                </Text>
+                {!selectedAnime && (
+                    <Text as="button" type="button" link disabled={disabled} onClick={() => setSearchingAnime(true)}>
+                        Attach anime
+                    </Text>
+                )}
             </Row>
-            {anime ? <AnimeSummaryCard anime={anime} /> : <Text color="text-muted">Unlinked</Text>}
-            {animeChanged && (
+            {selectedAnime ? <AnimeSummaryCard anime={selectedAnime} /> : <Text color="text-muted">Unlinked</Text>}
+            {selectedAnime && (
                 <Text as="button" type="button" link disabled={disabled} onClick={() => select(undefined)}>
                     Reset anime
                 </Text>
@@ -139,27 +143,19 @@ export function SubmissionModerationForm({ submission, onSaved }: SubmissionMode
     const moderatorChanged = moderatorId !== (submission.moderator?.id ?? null);
     const notesChanged = notes.trim() !== (submission.moderatorNotes ?? "");
     const statusChanged = status !== submission.status;
-    const changed = moderatorChanged || notesChanged || statusChanged || linkedId !== undefined;
+    const animeToAttach = submission.anime ? undefined : linkedId;
+    const changed = moderatorChanged || notesChanged || statusChanged || animeToAttach !== undefined;
 
     const showFormerModerator =
         !!submission.moderator && !moderators.some((moderator) => moderator.id === submission.moderator?.id);
 
-    async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
-        event.preventDefault();
-        if (busy || !changed) return;
+    async function save(input: SubmissionReviewInput, animeId?: number) {
+        if (busy) return;
 
         setBusy(true);
         setError(undefined);
         try {
-            await SAVE_REVIEW[submission.type](
-                {
-                    submissionId: submission.id,
-                    ...(moderatorChanged ? { moderatorId } : {}),
-                    ...(notesChanged ? { moderatorNotes: notes.trim() || null } : {}),
-                    ...(statusChanged ? { status } : {}),
-                },
-                linkedId,
-            );
+            await SAVE_REVIEW[submission.type](input, animeId);
 
             const saved = await onSaved();
             if (saved) {
@@ -178,6 +174,42 @@ export function SubmissionModerationForm({ submission, onSaved }: SubmissionMode
         } finally {
             setBusy(false);
         }
+    }
+
+    function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (!changed || submission.status !== "LOCKED") return;
+
+        void save(
+            {
+                submissionId: submission.id,
+                ...(moderatorChanged ? { moderatorId } : {}),
+                ...(notesChanged ? { moderatorNotes: notes.trim() || null } : {}),
+                ...(statusChanged ? { status } : {}),
+            },
+            animeToAttach,
+        );
+    }
+
+    if (submission.status === "PENDING") {
+        return (
+            <Column style={{ "--gap": "20px" }}>
+                <SubmissionModerationDetails submission={submission} canModerate />
+                <Button
+                    type="button"
+                    variant="primary"
+                    disabled={busy}
+                    onClick={() => void save({ submissionId: submission.id, status: "LOCKED" })}
+                >
+                    <Busy isBusy={busy}>Lock submission</Busy>
+                </Button>
+                {error && (
+                    <Text role="alert" color="text-warning">
+                        {error}
+                    </Text>
+                )}
+            </Column>
+        );
     }
 
     return (
