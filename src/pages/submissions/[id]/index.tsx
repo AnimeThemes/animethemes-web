@@ -881,7 +881,7 @@ interface SubmissionReviewProps {
 }
 
 function isReviewable(status: SubmissionStatus) {
-    return status === "PENDING" || status === "LOCKED";
+    return status === "LOCKED";
 }
 
 function SubmissionReview({ id, userId, canModerate }: SubmissionReviewProps) {
@@ -997,10 +997,10 @@ function SubmissionReview({ id, userId, canModerate }: SubmissionReviewProps) {
                     />
                 </Column>
                 <StyledModerationPanel>
-                    {!canReview ? (
-                        <SubmissionModerationDetails submission={submission} canModerate={canModerate} />
-                    ) : (
+                    {canReview || (canModerate && submission.status === "PENDING") ? (
                         <SubmissionModerationForm submission={submission} onSaved={fetchLatest} />
+                    ) : (
+                        <SubmissionModerationDetails submission={submission} canModerate={canModerate} />
                     )}
                 </StyledModerationPanel>
             </StyledReviewLayout>

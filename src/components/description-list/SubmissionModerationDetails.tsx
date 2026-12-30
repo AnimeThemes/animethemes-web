@@ -46,7 +46,9 @@ export function SubmissionModerationDetails({ submission, canModerate }: Submiss
             </DetailItem>
             <Text variant="small" color="text-muted">
                 {submission.status === "PENDING"
-                    ? "You can edit your changes until a moderator locks or reviews the submission."
+                    ? canModerate
+                        ? "Lock this submission to start reviewing it."
+                        : "You can edit your changes until a moderator locks the submission."
                     : submission.status === "LOCKED"
                       ? "This submission is locked while a moderator reviews it."
                       : "This submission is closed and can only be viewed."}
