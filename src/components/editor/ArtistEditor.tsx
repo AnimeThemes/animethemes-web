@@ -10,7 +10,12 @@ import { SubmissionList } from "@/components/submission/SubmissionList";
 import { Toast } from "@/components/toast/Toast";
 import { useToasts } from "@/context/toastContext";
 import useUnsavedChanges from "@/hooks/useUnsavedChanges";
-import { saveArtistEditor, type SubmissionTarget, type UpsertProgress } from "@/lib/client/editorUpserts";
+import {
+    saveArtistEditor,
+    savePublishedArtist,
+    type SubmissionTarget,
+    type UpsertProgress,
+} from "@/lib/client/editorUpserts";
 import { searchArtists } from "@/lib/client/search";
 import { getErrorMessage } from "@/utils/errorHandling";
 
@@ -50,6 +55,13 @@ export function ArtistEditor({ target, isModerator, submission }: ArtistEditorPr
         return (await searchArtists(search)).map(toArtistChoice).filter((choice) => choice.id !== target.id);
     }
 
+    async function editMember(draft: ArtistChoice, original: ArtistChoice, select: (member: ArtistChoice) => void) {
+        const member = await savePublishedArtist(draft, progress.current, original, completedDeletes.current);
+
+        select(member);
+        dispatchToast(`artist-${member.id}`, <Toast>{member.name.main} saved.</Toast>);
+    }
+
     function renderArtistForm(section: ArtistFormSection) {
         return (
             <ArtistForm
@@ -57,9 +69,7 @@ export function ArtistEditor({ target, isModerator, submission }: ArtistEditorPr
                 setValue={setArtist}
                 section={section}
                 withSynonyms
-                canDeletePublishedImages={isModerator}
                 canRemovePublished={isModerator}
-                canRemovePublishedMembers={isModerator}
                 renderMemberPicker={(member, select) => (
                     <ArtistPicker
                         label="Member"
@@ -68,8 +78,19 @@ export function ArtistEditor({ target, isModerator, submission }: ArtistEditorPr
                         onChange={select}
                         search={findMembers}
                         isModerator={isModerator}
+                        onEdit={
+                            isModerator && member?.id !== undefined
+                                ? (draft, original) => editMember(draft, original, select)
+                                : undefined
+                        }
                         renderFields={(item, update) => (
-                            <ArtistForm value={item} setValue={update} withImages={false} />
+                            <ArtistForm
+                                value={item}
+                                setValue={update}
+                                withImages={false}
+                                withSynonyms
+                                canRemovePublished={isModerator}
+                            />
                         )}
                     />
                 )}
@@ -158,12 +179,14 @@ export function ArtistEditor({ target, isModerator, submission }: ArtistEditorPr
                     {!isModerator && !submission && (
                         <SubmissionSources id="artist-submission-sources" value={sources} onChange={setSources} />
                     )}
-                    <FormSection>
-                        {activeTab === "general" && <FormSectionTitle>General</FormSectionTitle>}
-                        {activeTab === "images" && <FormSectionTitle>Images</FormSectionTitle>}
-                        {renderArtistForm(activeTab)}
-                    </FormSection>
-                    {activeTab === "general" && <FormSection>{renderArtistForm("synonyms")}</FormSection>}
+                    {activeTab === "general" ? (
+                        renderArtistForm(activeTab)
+                    ) : (
+                        <FormSection>
+                            {activeTab === "images" && <FormSectionTitle>Images</FormSectionTitle>}
+                            {renderArtistForm(activeTab)}
+                        </FormSection>
+                    )}
                 </>
             )}
         </EditorLayout>

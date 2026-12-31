@@ -9,7 +9,7 @@ import { Input } from "@/components/form/Input";
 import { type ResourceFormFields, toResourceFormFields } from "@/components/form/ResourceForm";
 import type { SynonymsFormFields } from "@/components/form/SynonymsForm";
 import { TextArea } from "@/components/form/TextArea";
-import { FormSectionTitle } from "@/components/layout/EditorLayout";
+import { FormSection, FormSectionTitle } from "@/components/layout/EditorLayout";
 import { Repeater } from "@/components/repeater/Repeater";
 import { ResourcesRepeater } from "@/components/repeater/ResourcesRepeater";
 import { SynonymsRepeater } from "@/components/repeater/SynonymsRepeater";
@@ -111,20 +111,18 @@ const artistTabs = [
 
 export type ArtistFormFieldName = "name.main" | "name.native" | "slug" | "information";
 
-export type ArtistFormSection = (typeof artistTabs)[number]["key"] | "synonyms";
+export type ArtistFormSection = (typeof artistTabs)[number]["key"];
 
 interface ArtistFormProps {
     value: ArtistChoice;
     setValue: Dispatch<SetStateAction<ArtistChoice>>;
     withResources?: boolean;
     withImages?: boolean;
-    canDeletePublishedImages?: boolean;
     withSynonyms?: boolean;
     fields?: ReadonlyArray<string>;
     section?: ArtistFormSection;
     canRemovePublished?: boolean;
     renderMemberPicker?: (member: ArtistChoice | null, select: (member: ArtistChoice | null) => void) => ReactNode;
-    canRemovePublishedMembers?: boolean;
 }
 
 export function ArtistForm({
@@ -132,17 +130,15 @@ export function ArtistForm({
     setValue,
     withResources = true,
     withImages = true,
-    canDeletePublishedImages = false,
     withSynonyms = false,
     fields,
     section,
     canRemovePublished = false,
     renderMemberPicker,
-    canRemovePublishedMembers = false,
 }: ArtistFormProps) {
     const show = (name: ArtistFormFieldName) => !fields || fields.includes(name);
 
-    const general = (
+    const details = (
         <>
             {show("name.main") && (
                 <FormField>
@@ -191,20 +187,30 @@ export function ArtistForm({
         </>
     );
 
-    const synonyms = withSynonyms ? (
-        <SynonymsRepeater
-            header={<FormSectionTitle>Synonyms</FormSectionTitle>}
-            value={value.synonyms ?? []}
-            canRemovePublished={canRemovePublished}
-            onChange={(synonyms, removed) =>
-                setValue((previous) => ({
-                    ...previous,
-                    synonyms,
-                    removedSynonymIds: [...(previous.removedSynonymIds ?? []), ...removed],
-                }))
-            }
-        />
-    ) : undefined;
+    const general = withSynonyms ? (
+        <>
+            <FormSection>
+                <FormSectionTitle>General</FormSectionTitle>
+                {details}
+            </FormSection>
+            <FormSection>
+                <SynonymsRepeater
+                    header={<FormSectionTitle>Synonyms</FormSectionTitle>}
+                    value={value.synonyms ?? []}
+                    canRemovePublished={canRemovePublished}
+                    onChange={(synonyms, removed) =>
+                        setValue((previous) => ({
+                            ...previous,
+                            synonyms,
+                            removedSynonymIds: [...(previous.removedSynonymIds ?? []), ...removed],
+                        }))
+                    }
+                />
+            </FormSection>
+        </>
+    ) : (
+        details
+    );
 
     const images = withImages ? (
         <ImageUploadField
@@ -214,7 +220,7 @@ export function ArtistForm({
             current={value.id === undefined ? undefined : (value.currentImages ?? [])}
             removedImageIds={value.removedImageIds}
             onRemoveCurrent={
-                canDeletePublishedImages
+                canRemovePublished
                     ? (removedImageIds) => setValue((previous) => ({ ...previous, removedImageIds }))
                     : undefined
             }
@@ -253,7 +259,7 @@ export function ArtistForm({
             })}
             addLabel="Add Member"
             removeLabel="Remove Member"
-            canRemove={(member) => canRemovePublishedMembers || member.id === undefined}
+            canRemove={(member) => canRemovePublished || member.id === undefined}
             onRemove={(member) => {
                 const id = member.id;
 
@@ -275,7 +281,7 @@ export function ArtistForm({
         />
     ) : undefined;
 
-    const panels = { general, synonyms, images, resources, members };
+    const panels = { general, images, resources, members };
 
     if (section) {
         return <>{panels[section]}</>;

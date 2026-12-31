@@ -25,6 +25,7 @@ interface AnimeLinksEditorProps {
 
 export function AnimeLinksEditor({ value, onChange, onRemoveLink }: AnimeLinksEditorProps) {
     const [searching, setSearching] = useState(false);
+    const isLinked = (anime: AnimeLinkChoice) => value.some((link) => link.anime.id === anime.id);
 
     return (
         <>
@@ -49,12 +50,12 @@ export function AnimeLinksEditor({ value, onChange, onRemoveLink }: AnimeLinksEd
             {searching && (
                 <EntitySearchModal
                     title="Search anime"
-                    search={searchAnime}
+                    search={async (term) => (await searchAnime(term)).filter((anime) => !isLinked(anime))}
                     getKey={(anime) => anime.id}
                     getLabel={(anime) => anime.title.romaji}
                     renderResult={(anime) => <AnimeSummaryCard anime={anime} />}
                     onSelect={(anime) => {
-                        if (!value.some((link) => link.anime.id === anime.id)) {
+                        if (!isLinked(anime)) {
                             onChange([...value, { key: createLocalId(), anime }]);
                         }
                         setSearching(false);

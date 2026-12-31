@@ -257,7 +257,7 @@ export function EntityPicker<T>({
                     isValid={isValid}
                     renderFields={renderFields}
                     onCreate={async (draft) => {
-                        await onEdit(draft, value);
+                        await onEdit(draft, modal.draft);
                         close();
                     }}
                     onClose={close}
