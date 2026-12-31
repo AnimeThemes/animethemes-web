@@ -8,6 +8,7 @@ import { EditorLayout, FormSection, FormSectionTitle } from "@/components/layout
 import { Toast } from "@/components/toast/Toast";
 import { useToasts } from "@/context/toastContext";
 import type { SeriesEditPageQuery } from "@/graphql/generated/graphql";
+import useUnsavedChanges from "@/hooks/useUnsavedChanges";
 import { saveSeriesEditor, type UpsertProgress } from "@/lib/client/editorUpserts";
 import { getErrorMessage } from "@/utils/errorHandling";
 
@@ -21,6 +22,7 @@ const TABS = [
 export function SeriesEditor({ target }: { target: SeriesTarget }) {
     const { dispatchToast } = useToasts();
     const router = useRouter();
+    const markSaved = useUnsavedChanges();
     const progress = useRef<UpsertProgress>(new Map());
     const completedDeletes = useRef(new Set<string>());
     const [original] = useState<SeriesFormFields>({ title: { romaji: target.title.romaji }, slug: target.slug });
@@ -50,8 +52,9 @@ export function SeriesEditor({ target }: { target: SeriesTarget }) {
                 progress.current,
                 completedDeletes.current,
             );
+            markSaved();
             dispatchToast(`series-save`, <Toast>{series.title.romaji} saved.</Toast>);
-            await router.replace(`/series/${encodeURIComponent(series.slug.trim() || target.slug)}`);
+            await router.replace(`/series/${series.slug || target.slug}`);
         } catch (error) {
             setError(getErrorMessage(error, "Unable to save the series."));
         } finally {
@@ -62,6 +65,7 @@ export function SeriesEditor({ target }: { target: SeriesTarget }) {
     return (
         <EditorLayout
             tabs={TABS}
+            viewLink={{ label: "View Series", href: `/series/${target.slug}` }}
             activeTab={activeTab}
             onTabChange={setActiveTab}
             onSubmit={(event) => void handleSubmit(event)}
@@ -69,7 +73,15 @@ export function SeriesEditor({ target }: { target: SeriesTarget }) {
             canSave
             disabled={busy}
             error={error}
-            sidebar={<DeleteContentButton kind="series" id={target.id} title={target.title.romaji} disabled={busy} />}
+            sidebar={
+                <DeleteContentButton
+                    kind="series"
+                    id={target.id}
+                    title={target.title.romaji}
+                    disabled={busy}
+                    onDeleted={markSaved}
+                />
+            }
         >
             {activeTab === "general" && (
                 <FormSection>

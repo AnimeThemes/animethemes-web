@@ -303,14 +303,14 @@ export default function ProfilePage({ me: meFragment }: ProfilePageProps) {
                             </StyledHeader>
                             <Column style={{ "--gap": "16px" }}>
                                 <SummaryCard>
-                                    <Link href={`/user/${encodeURIComponent(me.name)}/favorites`}>
+                                    <Link href={`/user/${me.name}/favorites`}>
                                         <SummaryCard.IconCover icon={faHeart} />
                                     </Link>
                                     <SummaryCard.Body>
                                         <SummaryCard.Title>
                                             <Text
                                                 as={Link}
-                                                href={`/user/${encodeURIComponent(me.name)}/favorites`}
+                                                href={`/user/${me.name}/favorites`}
                                                 link
                                             >
                                                 Your Favorites
@@ -361,7 +361,7 @@ export default function ProfilePage({ me: meFragment }: ProfilePageProps) {
                                       ))
                                     : null}
                                 <ViewAllLink
-                                    href={`/user/${encodeURIComponent(me.name)}/playlists`}
+                                    href={`/user/${me.name}/playlists`}
                                     title="View all playlists"
                                 />
                             </Column>
@@ -433,7 +433,7 @@ export default function ProfilePage({ me: meFragment }: ProfilePageProps) {
                             <Text color="text-muted">You have not sent any submissions yet.</Text>
                         )}
                         <ViewAllLink
-                            href={`/user/${encodeURIComponent(me.name)}/submissions`}
+                            href={`/user/${me.name}/submissions`}
                             title="View all submissions"
                         />
                     </Column>

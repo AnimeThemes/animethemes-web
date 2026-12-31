@@ -8,6 +8,7 @@ import { EditorLayout, FormSection, FormSectionTitle } from "@/components/layout
 import { Toast } from "@/components/toast/Toast";
 import { useToasts } from "@/context/toastContext";
 import type { StudioEditPageQuery } from "@/graphql/generated/graphql";
+import useUnsavedChanges from "@/hooks/useUnsavedChanges";
 import { saveStudioEditor, type UpsertProgress } from "@/lib/client/editorUpserts";
 import { getErrorMessage } from "@/utils/errorHandling";
 
@@ -23,6 +24,7 @@ const TABS = [
 export function StudioEditor({ target }: { target: StudioTarget }) {
     const { dispatchToast } = useToasts();
     const router = useRouter();
+    const markSaved = useUnsavedChanges();
     const progress = useRef<UpsertProgress>(new Map());
     const completedDeletes = useRef(new Set<string>());
     const [original] = useState<StudioFormFields>(() => ({
@@ -57,8 +59,9 @@ export function StudioEditor({ target }: { target: StudioTarget }) {
                 progress.current,
                 completedDeletes.current,
             );
+            markSaved();
             dispatchToast(`studio-save`, <Toast>{studio.name} saved.</Toast>);
-            await router.replace(`/studio/${encodeURIComponent(studio.slug.trim() || target.slug)}`);
+            await router.replace(`/studio/${studio.slug || target.slug}`);
         } catch (error) {
             setError(getErrorMessage(error, "Unable to save the studio."));
         } finally {
@@ -69,6 +72,7 @@ export function StudioEditor({ target }: { target: StudioTarget }) {
     return (
         <EditorLayout
             tabs={TABS}
+            viewLink={{ label: "View Studio", href: `/studio/${target.slug}` }}
             activeTab={activeTab}
             onTabChange={setActiveTab}
             onSubmit={(event) => void handleSubmit(event)}
@@ -76,7 +80,15 @@ export function StudioEditor({ target }: { target: StudioTarget }) {
             canSave
             disabled={busy}
             error={error}
-            sidebar={<DeleteContentButton kind="studio" id={target.id} title={target.name} disabled={busy} />}
+            sidebar={
+                <DeleteContentButton
+                    kind="studio"
+                    id={target.id}
+                    title={target.name}
+                    disabled={busy}
+                    onDeleted={markSaved}
+                />
+            }
         >
             {activeTab !== "anime" && (
                 <FormSection>
