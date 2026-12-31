@@ -88,6 +88,7 @@ export function StudioEditor({ target }: { target: StudioTarget }) {
                         section={activeTab}
                         withResources
                         withImages
+                        canDeletePublishedImages
                         canDeletePublishedResources
                     />
                 </FormSection>

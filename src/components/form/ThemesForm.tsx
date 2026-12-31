@@ -67,6 +67,7 @@ export function ThemesForm({
 }: ThemesFormProps) {
     const { dispatchToast } = useToasts();
     const artistProgress = useRef<UpsertProgress>(new Map());
+    const completedArtistDeletes = useRef(new Set<string>());
     const [songToDelete, setSongToDelete] = useState<SongChoice | null>(null);
     const [mediaEntry, setMediaEntry] = useState<{ id: number; title: string } | null>(null);
 
@@ -243,10 +244,12 @@ export function ThemesForm({
     async function editArtist(draft: ArtistChoice, original: ArtistChoice) {
         const updated =
             isModerator && original.id !== undefined
-                ? await savePublishedArtist(draft, artistProgress.current, {
-                      ...original,
-                      ...original.original,
-                  })
+                ? await savePublishedArtist(
+                      draft,
+                      artistProgress.current,
+                      { ...original, ...original.original },
+                      completedArtistDeletes.current,
+                  )
                 : {
                       ...draft,
                       original:
@@ -312,6 +315,7 @@ export function ThemesForm({
                         value={item}
                         setValue={update}
                         canRemovePublishedMembers={isModerator}
+                        canDeletePublishedImages={isModerator}
                         renderMemberPicker={
                             withMembers
                                 ? (member, selectMember) => artistPicker("Member", member, selectMember, true, false)

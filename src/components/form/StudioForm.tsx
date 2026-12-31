@@ -32,6 +32,7 @@ export interface StudioFormFields extends FragmentType<typeof STUDIO_SUMMARY_CAR
     removedResourceIds?: Array<number>;
     images?: Array<ImageUploadFields>;
     currentImages?: Array<CurrentImage>;
+    removedImageIds?: Array<number>;
 }
 
 const studioTabs = [
@@ -47,6 +48,7 @@ interface StudioFormProps<T extends StudioFormFields> {
     setValue: Dispatch<SetStateAction<T>>;
     withResources?: boolean;
     withImages?: boolean;
+    canDeletePublishedImages?: boolean;
     canDeletePublishedResources?: boolean;
     section?: StudioFormSection;
 }
@@ -56,6 +58,7 @@ export function StudioForm<T extends StudioFormFields>({
     setValue,
     withResources = false,
     withImages = false,
+    canDeletePublishedImages = false,
     canDeletePublishedResources = false,
     section,
 }: StudioFormProps<T>) {
@@ -80,6 +83,12 @@ export function StudioForm<T extends StudioFormFields>({
             label="Image"
             size="large"
             current={value.currentImages}
+            removedImageIds={value.removedImageIds}
+            onRemoveCurrent={
+                canDeletePublishedImages
+                    ? (removedImageIds) => setValue((previous) => ({ ...previous, removedImageIds }))
+                    : undefined
+            }
             value={value.images ?? []}
             onChange={(images) => setValue((previous) => ({ ...previous, images }))}
         />

@@ -55,6 +55,7 @@ export function ArtistEditor({ target, isModerator, submission }: ArtistEditorPr
                 setValue={setArtist}
                 section={section}
                 withSynonyms
+                canDeletePublishedImages={isModerator}
                 canRemovePublished={isModerator}
                 canRemovePublishedMembers={isModerator}
                 renderMemberPicker={(member, select) => (

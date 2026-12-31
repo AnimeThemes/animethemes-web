@@ -366,6 +366,7 @@ function AnimeEditor({ target: initialTarget, isModerator, submission, initialAn
     const [series, setSeries] = useState<Array<EntityRepeaterItem<SeriesItem>>>(target?.draft.series ?? []);
     const [studios, setStudios] = useState<Array<EntityRepeaterItem<StudioItem>>>(target?.draft.studios ?? []);
     const [images, setImages] = useState<Array<ImageUploadFields>>([]);
+    const [removedImageIds, setRemovedImageIds] = useState<Array<number>>([]);
 
     useEffect(() => {
         invalidField?.reportValidity();
@@ -383,6 +384,11 @@ function AnimeEditor({ target: initialTarget, isModerator, submission, initialAn
         ...deletions,
         ...removedResourceIds.map((id) => ({ kind: "resource" as const, id })),
     ];
+    const imageDeletes: Array<ContentDeletion> = [
+        ...removedImageIds,
+        ...studios.flatMap(({ entity }) => entity.removedImageIds ?? []),
+    ].map((id) => ({ kind: "image", id }));
+    const removalCount = pendingDeletes.length + imageDeletes.length;
     const tabs = TABS.filter((tab) => tab.key !== "submissions" || (isModerator && target));
 
     async function refreshBackfill() {
@@ -494,12 +500,14 @@ function AnimeEditor({ target: initialTarget, isModerator, submission, initialAn
         let steps = pendingSteps;
 
         try {
-            if (isSubmission && pendingDeletes.length) {
+            if (isSubmission && removalCount) {
                 throw new Error("Only moderators can remove published records or links.");
             }
 
             steps ??= buildAnimeUpserts(draft, target, isSubmission, sources);
 
+            // A replacement also removes the old cover, so apply explicit image removals first.
+            await deleteContents(imageDeletes, completedDeletes.current);
             const id = await saveAnimeEditor(steps, progress.current, isSubmission, submission);
 
             if (!isSubmission) {
@@ -561,8 +569,8 @@ function AnimeEditor({ target: initialTarget, isModerator, submission, initialAn
             link={link}
             sidebar={
                 <>
-                    {isModerator && !saved && pendingDeletes.length > 0 && (
-                        <Text role="status">Removals pending on save: {pendingDeletes.length}</Text>
+                    {isModerator && !saved && removalCount > 0 && (
+                        <Text role="status">Removals pending on save: {removalCount}</Text>
                     )}
                     {isModerator && target && !submission && (
                         <BackfillAnimeForm
@@ -615,6 +623,8 @@ function AnimeEditor({ target: initialTarget, isModerator, submission, initialAn
                         label="Cover image"
                         size="large"
                         current={target?.images}
+                        removedImageIds={removedImageIds}
+                        onRemoveCurrent={isModerator ? setRemovedImageIds : undefined}
                         value={images}
                         onChange={setImages}
                         onError={setError}
@@ -712,6 +722,7 @@ function AnimeEditor({ target: initialTarget, isModerator, submission, initialAn
                                 setValue={setDraft}
                                 withResources
                                 withImages
+                                canDeletePublishedImages={isModerator}
                                 canDeletePublishedResources={isModerator}
                             />
                         )}
