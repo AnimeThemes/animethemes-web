@@ -11,6 +11,7 @@ import { SummaryCard } from "@/components/card/SummaryCard";
 import { SubmissionSources } from "@/components/editor/SubmissionSources";
 import { AnimeForm, type AnimeFormFields } from "@/components/form/AnimeForm";
 import { toArtistChoice } from "@/components/form/ArtistForm";
+import { BackfillAnimeForm } from "@/components/form/BackfillAnimeForm";
 import { ImageUploadField, type ImageUploadFields } from "@/components/form/ImageUploadField";
 import { type ResourceFormFields, toResourceFormFields } from "@/components/form/ResourceForm";
 import { SeriesForm, type SeriesFormFields } from "@/components/form/SeriesForm";
@@ -339,13 +340,16 @@ interface AnimeEditorProps {
     initialAnime?: AnimeFormFields;
 }
 
-function AnimeEditor({ target, isModerator, submission, initialAnime }: AnimeEditorProps) {
+function AnimeEditor({ target: initialTarget, isModerator, submission, initialAnime }: AnimeEditorProps) {
     const router = useRouter();
+    const [backfilledTarget, setBackfilledTarget] = useState<AnimeTarget>();
+    const target = backfilledTarget ?? initialTarget;
     const progress = useRef<UpsertProgress>(new Map());
     const completedDeletes = useRef(new Set<string>());
     const saving = useRef(false);
     const markSaved = useUnsavedChanges();
     const [busy, setBusy] = useState(false);
+    const [backfilling, setBackfilling] = useState(false);
     const [saved, setSaved] = useState(false);
     const [invalidField, setInvalidField] = useState<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>();
     const [error, setError] = useState<string>();
@@ -380,6 +384,40 @@ function AnimeEditor({ target, isModerator, submission, initialAnime }: AnimeEdi
         ...removedResourceIds.map((id) => ({ kind: "resource" as const, id })),
     ];
     const tabs = TABS.filter((tab) => tab.key !== "submissions" || (isModerator && target));
+
+    async function refreshBackfill() {
+        if (!target) return;
+
+        const { data } = await client.query({
+            query: ANIME_EDITOR_TARGET_QUERY,
+            variables: { slug: target.draft.anime.slug },
+            fetchPolicy: "no-cache",
+        });
+
+        if (!data?.anime || data.anime.id !== target.id) throw new Error("Anime not found.");
+
+        const updated = toAnimeTarget(data.anime);
+        const resources = removedItems(updated.draft.resources, target.draft.resources);
+        const studios = removedItems(updated.draft.studios, target.draft.studios);
+
+        setResources((current) => [...current, ...resources]);
+        setStudios((current) => [...current, ...studios]);
+        setBackfilledTarget({
+            ...target,
+            images: updated.images,
+            draft: {
+                ...target.draft,
+                resources: [
+                    ...target.draft.resources,
+                    ...resources,
+                ],
+                studios: [
+                    ...target.draft.studios,
+                    ...studios,
+                ],
+            },
+        });
+    }
 
     function queueDelete(kind: DeletableKind, publishedId: number | undefined, stepKey: string) {
         const id = publishedId ?? progress.current.get(stepKey)?.id;
@@ -439,7 +477,7 @@ function AnimeEditor({ target, isModerator, submission, initialAnime }: AnimeEdi
     async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault();
 
-        if (saving.current || saved || activeTab === "submissions") {
+        if (saving.current || backfilling || saved || activeTab === "submissions") {
             return;
         }
 
@@ -517,8 +555,8 @@ function AnimeEditor({ target, isModerator, submission, initialAnime }: AnimeEdi
             onTabChange={setActiveTab}
             onSubmit={(event) => void handleSubmit(event)}
             busy={busy}
-            canSave={!saved && activeTab !== "submissions"}
-            disabled={busy || saved || !!pendingSteps}
+            canSave={!backfilling && !saved && activeTab !== "submissions"}
+            disabled={busy || backfilling || saved || !!pendingSteps}
             error={error}
             link={link}
             sidebar={
@@ -526,12 +564,22 @@ function AnimeEditor({ target, isModerator, submission, initialAnime }: AnimeEdi
                     {isModerator && !saved && pendingDeletes.length > 0 && (
                         <Text role="status">Removals pending on save: {pendingDeletes.length}</Text>
                     )}
+                    {isModerator && target && !submission && (
+                        <BackfillAnimeForm
+                            animeId={target.id}
+                            hasAniList={target.draft.resources.some((resource) => resource.site === "ANILIST")}
+                            disabled={busy || saved || !!pendingSteps}
+                            busy={backfilling}
+                            onBusyChange={setBackfilling}
+                            onSaved={refreshBackfill}
+                        />
+                    )}
                     {target && (
                         <DeleteContentButton
                             kind="anime"
                             id={target.id}
                             title={target.draft.anime.title.romaji}
-                            disabled={busy}
+                            disabled={busy || backfilling}
                             onDeleted={markSaved}
                         />
                     )}
