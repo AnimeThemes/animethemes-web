@@ -150,6 +150,26 @@ function synonymInput(synonym: Pick<SynonymsFormFields, "text" | "language">) {
     return { text: synonym.text.trim(), language: synonym.language?.trim() || null };
 }
 
+function artistSynonymSteps(artist: ArtistChoice, artistId: Reference, original?: ArtistChoice): Array<ContentStep> {
+    return (artist.synonyms ?? []).flatMap((synonym) => {
+        const fields = synonymInput(synonym);
+
+        if (!fields.text) {
+            throw new Error("Enter text for each synonym.");
+        }
+
+        const id = synonym.publishedId;
+
+        const previous = id === undefined ? undefined : original?.synonyms?.find((entry) => entry.publishedId === id);
+
+        const input = previous
+            ? changedFields(fields, synonymInput(previous))
+            : { ...fields, entity: { artist: artistId } };
+
+        return hasChanges(input) ? [{ operation: "saveSynonym", key: `synonym:${synonym.id}`, id, input }] : [];
+    });
+}
+
 function resourceInput(resource: Pick<ResourceFormFields, "link" | "site" | "external_id" | "as">) {
     return {
         link: resource.link?.trim(),
@@ -330,6 +350,10 @@ function buildAnimeSteps(draft: AnimeDraft, animeId: number | undefined, isSubmi
         }
 
         if (firstVisit) {
+            if (artist.id === undefined) {
+                artistSynonymSteps(artist, artistId).forEach((step) => steps.add(step));
+            }
+
             imageSteps(artist.images, { artist: artistId }).forEach((step) => steps.add(step));
             memberSteps(artist, artistId, artistReference, isSubmission).forEach((step) => steps.add(step));
         }
@@ -825,10 +849,20 @@ function newArtistReference(steps: Array<ContentStep>) {
 
         if (!steps.some((step) => step.key === key)) {
             steps.push({ operation: "saveArtist", key, input: artistInput(member) });
+            steps.push(...artistSynonymSteps(member, { ref: key }));
         }
 
         return { ref: key };
     };
+}
+
+function artistDeletions(artist: ArtistChoice): Array<ContentDeletion> {
+    return [
+        ...(artist.removedImageIds ?? []).map((id) => ({ kind: "image" as const, id })),
+        ...(artist.removedMemberIds ?? []).map((id) => ({ kind: "artistMember" as const, id })),
+        ...(artist.removedResourceIds ?? []).map((id) => ({ kind: "resource" as const, id })),
+        ...(artist.removedSynonymIds ?? []).map((id) => ({ kind: "synonym" as const, id })),
+    ];
 }
 
 export async function savePublishedArtist(
@@ -846,6 +880,8 @@ export async function savePublishedArtist(
         steps.push({ operation: "saveArtist", key, id: artist.id, input });
     }
 
+    steps.push(...artistSynonymSteps(artist, artistId, original));
+
     for (const resource of editedResources(artist.resources)) {
         steps.push(resourceStep(resource, resource.publishedId === undefined ? { artist: artistId } : undefined));
     }
@@ -855,13 +891,7 @@ export async function savePublishedArtist(
 
     await applySteps(steps, progress, false);
 
-    await deleteContents(
-        [
-            ...(artist.removedImageIds ?? []).map((id): ContentDeletion => ({ kind: "image", id })),
-            ...(artist.removedMemberIds ?? []).map((id): ContentDeletion => ({ kind: "artistMember", id })),
-        ],
-        completed,
-    );
+    await deleteContents(artistDeletions(artist), completed);
 
     return {
         ...artist,
@@ -871,6 +901,12 @@ export async function savePublishedArtist(
         currentImages: artist.currentImages?.filter(({ id }) => !artist.removedImageIds?.includes(id)),
         removedImageIds: [],
         removedMemberIds: [],
+        removedResourceIds: [],
+        removedSynonymIds: [],
+        synonyms: artist.synonyms?.map((synonym) => ({
+            ...synonym,
+            publishedId: synonym.publishedId ?? progress.get(`synonym:${synonym.id}`)?.id,
+        })),
         members: artist.members?.map((member, index) => {
             const memberId = member.member?.id ?? progress.get(`artist:${member.member?.localId}`)?.id;
 
@@ -914,31 +950,7 @@ export async function saveArtistEditor(
         });
     }
 
-    const originalSynonyms = new Map(
-        (original.synonyms ?? []).flatMap((synonym) =>
-            synonym.publishedId === undefined ? [] : [[synonym.publishedId, synonymInput(synonym)] as const],
-        ),
-    );
-
-    for (const synonym of artist.synonyms ?? []) {
-        if (!synonym.text.trim()) {
-            throw new Error("Enter text for each synonym.");
-        }
-
-        const previous = synonym.publishedId === undefined ? undefined : originalSynonyms.get(synonym.publishedId);
-        const synonymPatch = previous
-            ? changedFields(synonymInput(synonym), previous)
-            : { ...synonymInput(synonym), entity };
-
-        if (!previous || hasChanges(synonymPatch)) {
-            steps.push({
-                operation: "saveSynonym",
-                key: `synonym:${synonym.id}`,
-                id: synonym.publishedId,
-                input: synonymPatch,
-            });
-        }
-    }
+    steps.push(...artistSynonymSteps(artist, artist.id, original));
 
     for (const resource of editedResources(artist.resources)) {
         steps.push(resourceStep(resource, resource.publishedId === undefined ? entity : undefined));
@@ -958,15 +970,7 @@ export async function saveArtistEditor(
         return progress.get(ARTIST_EDITOR_ROOT)?.id;
     }
 
-    await deleteContents(
-        [
-            ...(artist.removedMemberIds ?? []).map((id) => ({ kind: "artistMember" as const, id })),
-            ...(artist.removedResourceIds ?? []).map((id) => ({ kind: "resource" as const, id })),
-            ...(artist.removedSynonymIds ?? []).map((id) => ({ kind: "synonym" as const, id })),
-            ...(artist.removedImageIds ?? []).map((id) => ({ kind: "image" as const, id })),
-        ],
-        completed,
-    );
+    await deleteContents(artistDeletions(artist), completed);
 
     return artist.id;
 }

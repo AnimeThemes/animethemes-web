@@ -116,9 +116,10 @@ export function EntityRepeater<TEntity extends TDraft & { id?: number }, TDraft>
     }
 
     const close = () => setModal(null);
+    const isLinked = (entity: TEntity) => entity.id !== undefined && value.some((item) => item.entity.id === entity.id);
 
     const addExisting = (entity: TEntity) => {
-        if (entity.id !== undefined && value.some((item) => item.entity.id === entity.id)) {
+        if (isLinked(entity)) {
             close();
             return;
         }
@@ -201,7 +202,7 @@ export function EntityRepeater<TEntity extends TDraft & { id?: number }, TDraft>
             {modal === "search" && (
                 <EntitySearchModal
                     title={`Search ${entityLabel}`}
-                    search={search}
+                    search={async (term) => (await search(term)).filter((entity) => !isLinked(entity))}
                     columns={resultColumns}
                     getKey={getResultKey}
                     getLabel={getResultLabel}

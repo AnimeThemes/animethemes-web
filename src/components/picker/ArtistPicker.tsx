@@ -2,12 +2,43 @@ import { useRef } from "react";
 
 import { ArtistSummaryCard } from "@/components/card/ArtistSummaryCard";
 import type { EntityCreateModalProps } from "@/components/dialog/EntityCreateModal";
-import type { ArtistChoice } from "@/components/form/ArtistForm";
+import { type ArtistChoice, toArtistDetails } from "@/components/form/ArtistForm";
 import { EntityPicker } from "@/components/picker/EntityPicker";
 import { Toast } from "@/components/toast/Toast";
 import { useToasts } from "@/context/toastContext";
+import { client } from "@/graphql/client";
+import { graphql } from "@/graphql/generated";
 import { savePublishedArtist, type UpsertProgress } from "@/lib/client/editorUpserts";
 import createLocalId from "@/utils/createLocalId";
+
+const ARTIST_DETAILS_QUERY = graphql(`
+    query ThemesFormArtist($slug: String!) {
+        artist(slug: $slug) {
+            id
+            ...ArtistFormArtistDetails
+        }
+    }
+`);
+
+async function loadArtistDetails(artist: ArtistChoice): Promise<ArtistChoice> {
+    if (artist.id === undefined || artist.synonyms !== undefined) {
+        return artist;
+    }
+
+    const { data } = await client.query({
+        query: ARTIST_DETAILS_QUERY,
+        variables: {
+            slug: artist.original?.slug ?? artist.slug
+        },
+        fetchPolicy: "no-cache",
+    });
+
+    if (data?.artist?.id !== artist.id) {
+        throw new Error("Artist not found.");
+    }
+
+    return { ...artist, ...toArtistDetails(data.artist) };
+}
 
 interface ArtistPickerProps {
     label: string;
@@ -18,7 +49,6 @@ interface ArtistPickerProps {
     isModerator: boolean;
     required?: boolean;
     onEdit?: (draft: ArtistChoice, original: ArtistChoice) => Promise<void>;
-    loadEditDraft?: (value: ArtistChoice) => Promise<ArtistChoice>;
 }
 
 export function ArtistPicker({
@@ -30,7 +60,6 @@ export function ArtistPicker({
     isModerator,
     required = false,
     onEdit,
-    loadEditDraft,
 }: ArtistPickerProps) {
     const { dispatchToast } = useToasts();
     const progress = useRef<UpsertProgress>(new Map());
@@ -61,12 +90,14 @@ export function ArtistPicker({
             })}
             isValid={(item) =>
                 Boolean(
-                    item.name.main.trim() && item.slug.trim() && (item.id !== undefined || item.name.native?.trim()),
+                    item.name.main.trim() &&
+                        item.slug.trim() &&
+                        (item.id !== undefined || item.name.native?.trim()),
                 )
             }
             saveNew={isModerator ? saveNew : undefined}
             onEdit={onEdit}
-            loadEditDraft={loadEditDraft}
+            loadEditDraft={loadArtistDetails}
             editSubmitLabel={isModerator && value?.id !== undefined ? "Save" : "Update draft"}
             renderFields={renderFields}
         />

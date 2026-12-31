@@ -8,7 +8,7 @@ import { getSongSummaryTitle, SongSummaryCard } from "@/components/card/SongSumm
 import { SummaryCard } from "@/components/card/SummaryCard";
 import { ConfirmDialog } from "@/components/dialog/ConfirmDialog";
 import { EntryMediaDialog } from "@/components/dialog/EntryMediaDialog";
-import { type ArtistChoice, ArtistForm, toArtistChoice, toArtistDetails } from "@/components/form/ArtistForm";
+import { type ArtistChoice, ArtistForm, toArtistChoice } from "@/components/form/ArtistForm";
 import { EntryForm } from "@/components/form/EntryForm";
 import { FormFields } from "@/components/form/FormFields";
 import { type GroupChoice, GroupForm } from "@/components/form/GroupForm";
@@ -24,22 +24,11 @@ import { TabPanels } from "@/components/switcher/TabPanels";
 import { Text } from "@/components/text/Text";
 import { Toast } from "@/components/toast/Toast";
 import { useToasts } from "@/context/toastContext";
-import { client } from "@/graphql/client";
-import { graphql } from "@/graphql/generated";
 import type { DeletableKind } from "@/lib/client/content";
 import { savePublishedArtist, saveSong, saveThemeGroup, type UpsertProgress } from "@/lib/client/editorUpserts";
 import { searchArtists, searchGroups, searchSongs } from "@/lib/client/search";
 import createLocalId from "@/utils/createLocalId";
 import { toThemeSlug } from "@/utils/createSlug";
-
-const THEMES_FORM_ARTIST_QUERY = graphql(`
-    query ThemesFormArtist($slug: String!) {
-        artist(slug: $slug) {
-            id
-            ...ArtistFormArtistDetails
-        }
-    }
-`);
 
 const THEME_TABS = [
     { key: "general", label: "General" },
@@ -110,24 +99,6 @@ export function ThemesForm({
         }
 
         return [...results.values()];
-    }
-
-    async function loadArtistDetails(artist: ArtistChoice): Promise<ArtistChoice> {
-        if (artist.id === undefined || artist.resources !== undefined) {
-            return artist;
-        }
-
-        const { data } = await client.query({
-            query: THEMES_FORM_ARTIST_QUERY,
-            variables: { slug: artist.original?.slug ?? artist.slug },
-            fetchPolicy: "no-cache",
-        });
-
-        if (data?.artist?.id !== artist.id) {
-            throw new Error("Artist not found.");
-        }
-
-        return { ...artist, ...toArtistDetails(data.artist) };
     }
 
     async function findSongs(term: string) {
@@ -309,13 +280,12 @@ export function ThemesForm({
                 search={findArtists}
                 isModerator={isModerator}
                 onEdit={isModerator || artist?.id === undefined ? editArtist : undefined}
-                loadEditDraft={loadArtistDetails}
                 renderFields={(item, update) => (
                     <ArtistForm
                         value={item}
                         setValue={update}
-                        canRemovePublishedMembers={isModerator}
-                        canDeletePublishedImages={isModerator}
+                        withSynonyms
+                        canRemovePublished={isModerator}
                         renderMemberPicker={
                             withMembers
                                 ? (member, selectMember) => artistPicker("Member", member, selectMember, true, false)
