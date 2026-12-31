@@ -2,8 +2,11 @@ import type { ReactNode, SubmitEvent } from "react";
 import styled from "styled-components";
 import Link from "next/link";
 
-import { Column, Row } from "@/components/box/Flex";
+import { faArrowRight, faFloppyDisk } from "@fortawesome/free-solid-svg-icons";
+
+import { Column } from "@/components/box/Flex";
 import { Button } from "@/components/button/Button";
+import { Icon } from "@/components/icon/Icon";
 import { Text } from "@/components/text/Text";
 import { Busy } from "@/components/utils/Busy";
 import theme from "@/theme";
@@ -98,6 +101,8 @@ interface EditorLayoutProps<K extends string> {
     disabled: boolean;
     error?: string;
     link?: { href: string; label: string };
+    viewLink?: { href: string; label: string };
+    beforeSave?: ReactNode;
     sidebar?: ReactNode;
     children: ReactNode;
 }
@@ -112,17 +117,14 @@ export function EditorLayout<K extends string>({
     disabled,
     error,
     link,
+    viewLink,
+    beforeSave,
     sidebar,
     children,
 }: EditorLayoutProps<K>) {
     return (
         <StyledLayout noValidate onSubmit={onSubmit}>
             <StyledSidebar>
-                <Row $wrap style={{ "--gap": "8px", "--justify-content": "flex-end" }}>
-                    <Button type="submit" variant="primary" disabled={busy || !canSave}>
-                        <Busy isBusy={busy}>Save</Busy>
-                    </Button>
-                </Row>
                 {link && (
                     <Text as={Link} href={link.href} link>
                         {link.label}
@@ -141,6 +143,20 @@ export function EditorLayout<K extends string>({
                         </FormTab>
                     ))}
                 </Column>
+                {viewLink && (
+                    <Button asChild style={{ gap: "8px" }}>
+                        <Link href={viewLink.href}>
+                            {viewLink.label} <Icon icon={faArrowRight} aria-hidden />
+                        </Link>
+                    </Button>
+                )}
+                {beforeSave}
+                <Button type="submit" variant="primary" disabled={busy || !canSave}>
+                    <Busy isBusy={busy}>
+                        <Icon icon={faFloppyDisk} aria-hidden style={{ marginInlineEnd: 8 }} />
+                        Save
+                    </Busy>
+                </Button>
                 {sidebar}
             </StyledSidebar>
             <StyledContent disabled={disabled}>{children}</StyledContent>

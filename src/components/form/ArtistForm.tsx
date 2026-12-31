@@ -96,6 +96,7 @@ export interface ArtistChoice extends FragmentType<typeof ARTIST_SUMMARY_CARD_AR
     removedSynonymIds?: Array<number>;
     images?: Array<ImageUploadFields>;
     currentImages?: Array<CurrentImage>;
+    removedImageIds?: Array<number>;
     members?: Array<ArtistMemberFields>;
     removedMemberIds?: Array<number>;
     original?: Pick<ArtistChoice, "name" | "slug" | "information">;
@@ -117,6 +118,7 @@ interface ArtistFormProps {
     setValue: Dispatch<SetStateAction<ArtistChoice>>;
     withResources?: boolean;
     withImages?: boolean;
+    canDeletePublishedImages?: boolean;
     withSynonyms?: boolean;
     fields?: ReadonlyArray<string>;
     section?: ArtistFormSection;
@@ -130,6 +132,7 @@ export function ArtistForm({
     setValue,
     withResources = true,
     withImages = true,
+    canDeletePublishedImages = false,
     withSynonyms = false,
     fields,
     section,
@@ -209,6 +212,12 @@ export function ArtistForm({
             size="large"
             multiple
             current={value.id === undefined ? undefined : (value.currentImages ?? [])}
+            removedImageIds={value.removedImageIds}
+            onRemoveCurrent={
+                canDeletePublishedImages
+                    ? (removedImageIds) => setValue((previous) => ({ ...previous, removedImageIds }))
+                    : undefined
+            }
             value={value.images ?? []}
             onChange={(images) => setValue((previous) => ({ ...previous, images }))}
         />

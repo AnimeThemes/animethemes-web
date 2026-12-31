@@ -151,6 +151,7 @@ type Documents = {
     "\n        mutation SaveTheme($id: Int, $input: SaveThemeInput!) {\n            saveTheme(id: $id, input: $input) {\n                id\n            }\n        }\n    ": typeof types.SaveThemeDocument,
     "\n        mutation SaveThemeGroup($id: Int, $input: SaveThemeGroupInput!) {\n            saveThemeGroup(id: $id, input: $input) {\n                id\n            }\n        }\n    ": typeof types.SaveThemeGroupDocument,
     "\n        mutation SaveThemeStaff($id: Int, $input: SaveThemeStaffInput!) {\n            saveThemeStaff(id: $id, input: $input) {\n                id\n            }\n        }\n    ": typeof types.SaveThemeStaffDocument,
+    "\n        mutation DeleteImage($id: Int!) {\n            deleteImage(id: $id)\n        }\n    ": typeof types.DeleteImageDocument,
     "\n        mutation DeleteArtistMember($id: Int!) {\n            deleteArtistMember(id: $id)\n        }\n    ": typeof types.DeleteArtistMemberDocument,
     "\n        mutation DeleteThemeStaff($id: Int!) {\n            deleteThemeStaff(id: $id)\n        }\n    ": typeof types.DeleteThemeStaffDocument,
     "\n        mutation DeleteEntry($id: Int!) {\n            deleteEntry(id: $id)\n        }\n    ": typeof types.DeleteEntryDocument,
@@ -387,6 +388,7 @@ const documents: Documents = {
     "\n        mutation SaveTheme($id: Int, $input: SaveThemeInput!) {\n            saveTheme(id: $id, input: $input) {\n                id\n            }\n        }\n    ": types.SaveThemeDocument,
     "\n        mutation SaveThemeGroup($id: Int, $input: SaveThemeGroupInput!) {\n            saveThemeGroup(id: $id, input: $input) {\n                id\n            }\n        }\n    ": types.SaveThemeGroupDocument,
     "\n        mutation SaveThemeStaff($id: Int, $input: SaveThemeStaffInput!) {\n            saveThemeStaff(id: $id, input: $input) {\n                id\n            }\n        }\n    ": types.SaveThemeStaffDocument,
+    "\n        mutation DeleteImage($id: Int!) {\n            deleteImage(id: $id)\n        }\n    ": types.DeleteImageDocument,
     "\n        mutation DeleteArtistMember($id: Int!) {\n            deleteArtistMember(id: $id)\n        }\n    ": types.DeleteArtistMemberDocument,
     "\n        mutation DeleteThemeStaff($id: Int!) {\n            deleteThemeStaff(id: $id)\n        }\n    ": types.DeleteThemeStaffDocument,
     "\n        mutation DeleteEntry($id: Int!) {\n            deleteEntry(id: $id)\n        }\n    ": types.DeleteEntryDocument,
@@ -1048,6 +1050,10 @@ export function graphql(source: "\n        mutation SaveThemeGroup($id: Int, $in
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n        mutation SaveThemeStaff($id: Int, $input: SaveThemeStaffInput!) {\n            saveThemeStaff(id: $id, input: $input) {\n                id\n            }\n        }\n    "): (typeof documents)["\n        mutation SaveThemeStaff($id: Int, $input: SaveThemeStaffInput!) {\n            saveThemeStaff(id: $id, input: $input) {\n                id\n            }\n        }\n    "];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n        mutation DeleteImage($id: Int!) {\n            deleteImage(id: $id)\n        }\n    "): (typeof documents)["\n        mutation DeleteImage($id: Int!) {\n            deleteImage(id: $id)\n        }\n    "];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo } from "react";
 import styled, { css } from "styled-components";
 
-import { faTrash, faUpload } from "@fortawesome/free-solid-svg-icons";
+import { faRotateLeft, faTrash, faUpload } from "@fortawesome/free-solid-svg-icons";
 
 import { Column, Row } from "@/components/box/Flex";
 import { Button } from "@/components/button/Button";
@@ -80,6 +80,8 @@ interface ImageUploadFieldProps {
     value: Array<ImageUploadFields>;
     onChange: (value: Array<ImageUploadFields>) => void;
     current?: Array<CurrentImage>;
+    removedImageIds?: Array<number>;
+    onRemoveCurrent?: (ids: Array<number>) => void;
     multiple?: boolean;
     size?: PreviewSize;
     onError?: (message: string) => void;
@@ -90,6 +92,8 @@ export function ImageUploadField({
     value,
     onChange,
     current,
+    removedImageIds = [],
+    onRemoveCurrent,
     multiple = false,
     size = "small",
     onError,
@@ -171,11 +175,35 @@ export function ImageUploadField({
                         <Text color="text-muted">Current</Text>
                         {current.length > 0 ? (
                             <StyledPreviews>
-                                {current.map((image) => (
-                                    <StyledPreview key={image.id} $size={size}>
-                                        <StyledPreviewImage $size={size} src={image.link} alt="Current image" />
-                                    </StyledPreview>
-                                ))}
+                                {current.map((image) => {
+                                    const removed = removedImageIds.includes(image.id);
+
+                                    return (
+                                        <StyledPreview key={image.id} $size={size}>
+                                            <StyledPreviewImage
+                                                $size={size}
+                                                src={image.link}
+                                                style={removed ? { opacity: 0.3 } : undefined}
+                                            />
+                                            {onRemoveCurrent && (
+                                                <StyledRemoveButton
+                                                    type="button"
+                                                    variant={removed ? "solid" : "warning"}
+                                                    isCircle
+                                                    onClick={() =>
+                                                        onRemoveCurrent(
+                                                            removed
+                                                                ? removedImageIds.filter((id) => id !== image.id)
+                                                                : [...removedImageIds, image.id],
+                                                        )
+                                                    }
+                                                >
+                                                    <Icon icon={removed ? faRotateLeft : faTrash} />
+                                                </StyledRemoveButton>
+                                            )}
+                                        </StyledPreview>
+                                    );
+                                })}
                             </StyledPreviews>
                         ) : (
                             <Text variant="small" color="text-muted">

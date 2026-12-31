@@ -11,7 +11,6 @@ import type { ThemeFields } from "@/components/form/ThemeForm";
 import type { EntityRepeaterItem } from "@/components/repeater/EntityRepeater";
 import {
     type ContentDeletion,
-    deleteContent,
     deleteContents,
     saveContent,
     type SaveInput,
@@ -836,6 +835,7 @@ export async function savePublishedArtist(
     artist: ArtistChoice,
     progress: UpsertProgress,
     original?: ArtistChoice,
+    completed = new Set<string>(),
 ): Promise<ArtistChoice> {
     const key = `artist:${artist.id ?? artist.localId}`;
     const input = original ? changedFields(artistInput(artist), artistInput(original)) : artistInput(artist);
@@ -855,15 +855,21 @@ export async function savePublishedArtist(
 
     await applySteps(steps, progress, false);
 
-    for (const id of artist.removedMemberIds ?? []) {
-        await deleteContent("artistMember", id);
-    }
+    await deleteContents(
+        [
+            ...(artist.removedImageIds ?? []).map((id): ContentDeletion => ({ kind: "image", id })),
+            ...(artist.removedMemberIds ?? []).map((id): ContentDeletion => ({ kind: "artistMember", id })),
+        ],
+        completed,
+    );
 
     return {
         ...artist,
         id: artist.id ?? progress.get(key)!.id,
         original: undefined,
         images: [],
+        currentImages: artist.currentImages?.filter(({ id }) => !artist.removedImageIds?.includes(id)),
+        removedImageIds: [],
         removedMemberIds: [],
         members: artist.members?.map((member, index) => {
             const memberId = member.member?.id ?? progress.get(`artist:${member.member?.localId}`)?.id;
@@ -957,6 +963,7 @@ export async function saveArtistEditor(
             ...(artist.removedMemberIds ?? []).map((id) => ({ kind: "artistMember" as const, id })),
             ...(artist.removedResourceIds ?? []).map((id) => ({ kind: "resource" as const, id })),
             ...(artist.removedSynonymIds ?? []).map((id) => ({ kind: "synonym" as const, id })),
+            ...(artist.removedImageIds ?? []).map((id) => ({ kind: "image" as const, id })),
         ],
         completed,
     );
@@ -1023,6 +1030,11 @@ export async function saveStudioEditor(
         });
     }
 
+    // A replacement also removes the old cover, so apply explicit image removals first.
+    await deleteContents(
+        (studio.removedImageIds ?? []).map((id) => ({ kind: "image", id })),
+        completed,
+    );
     await applySteps(steps, progress, false);
     await deleteContents(
         [

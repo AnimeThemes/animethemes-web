@@ -114,6 +114,11 @@ const SAVE_MUTATIONS = {
 };
 
 const DELETE_MUTATIONS = {
+    image: graphql(`
+        mutation DeleteImage($id: Int!) {
+            deleteImage(id: $id)
+        }
+    `),
     artistMember: graphql(`
         mutation DeleteArtistMember($id: Int!) {
             deleteArtistMember(id: $id)

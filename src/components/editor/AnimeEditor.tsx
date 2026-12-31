@@ -382,6 +382,7 @@ function AnimeEditor({ target: initialTarget, isModerator, submission, initialAn
     const pendingDeletes: Array<ContentDeletion> = [
         ...deletions,
         ...removedResourceIds.map((id) => ({ kind: "resource" as const, id })),
+        ...studios.flatMap(({ entity }) => (entity.removedImageIds ?? []).map((id) => ({ kind: "image" as const, id }))),
     ];
     const tabs = TABS.filter((tab) => tab.key !== "submissions" || (isModerator && target));
 
@@ -500,10 +501,12 @@ function AnimeEditor({ target: initialTarget, isModerator, submission, initialAn
 
             steps ??= buildAnimeUpserts(draft, target, isSubmission, sources);
 
+            // A replacement also removes the old cover, so apply explicit image removals first.
+            await deleteContents(pendingDeletes.filter(({ kind }) => kind === "image"), completedDeletes.current);
             const id = await saveAnimeEditor(steps, progress.current, isSubmission, submission);
 
             if (!isSubmission) {
-                await deleteContents(pendingDeletes, completedDeletes.current);
+                await deleteContents(pendingDeletes.filter(({ kind }) => kind !== "image"), completedDeletes.current);
             }
 
             markSaved();
@@ -522,7 +525,7 @@ function AnimeEditor({ target: initialTarget, isModerator, submission, initialAn
 
             dispatchToast(`anime-save`, <Toast>{anime.title.romaji} saved.</Toast>);
 
-            const destination = `/anime/${encodeURIComponent(anime.slug.trim())}`;
+            const destination = `/anime/${anime.slug}`;
             const navigated = await router.replace(destination).catch(() => false);
 
             if (!navigated) {
@@ -559,21 +562,21 @@ function AnimeEditor({ target: initialTarget, isModerator, submission, initialAn
             disabled={busy || backfilling || saved || !!pendingSteps}
             error={error}
             link={link}
+            viewLink={target && { label: "View anime", href: `/anime/${encodeURIComponent(target.draft.anime.slug)}` }}
+            beforeSave={
+                isModerator && target && !submission && (
+                    <BackfillAnimeForm
+                        animeId={target.id}
+                        hasAniList={target.draft.resources.some((resource) => resource.site === "ANILIST")}
+                        disabled={busy || saved || !!pendingSteps}
+                        busy={backfilling}
+                        onBusyChange={setBackfilling}
+                        onSaved={refreshBackfill}
+                    />
+                )
+            }
             sidebar={
                 <>
-                    {isModerator && !saved && pendingDeletes.length > 0 && (
-                        <Text role="status">Removals pending on save: {pendingDeletes.length}</Text>
-                    )}
-                    {isModerator && target && !submission && (
-                        <BackfillAnimeForm
-                            animeId={target.id}
-                            hasAniList={target.draft.resources.some((resource) => resource.site === "ANILIST")}
-                            disabled={busy || saved || !!pendingSteps}
-                            busy={backfilling}
-                            onBusyChange={setBackfilling}
-                            onSaved={refreshBackfill}
-                        />
-                    )}
                     {target && (
                         <DeleteContentButton
                             kind="anime"
@@ -582,6 +585,9 @@ function AnimeEditor({ target: initialTarget, isModerator, submission, initialAn
                             disabled={busy || backfilling}
                             onDeleted={markSaved}
                         />
+                    )}
+                    {isModerator && !saved && pendingDeletes.length > 0 && (
+                        <Text role="status">Removals pending on save: {pendingDeletes.length}</Text>
                     )}
                 </>
             }
@@ -615,6 +621,16 @@ function AnimeEditor({ target: initialTarget, isModerator, submission, initialAn
                         label="Cover image"
                         size="large"
                         current={target?.images}
+                        removedImageIds={deletions.filter(({ kind }) => kind === "image").map(({ id }) => id)}
+                        onRemoveCurrent={
+                            isModerator
+                                ? (ids) =>
+                                      setDeletions((current) => [
+                                          ...current.filter(({ kind }) => kind !== "image"),
+                                          ...ids.map((id) => ({ kind: "image" as const, id })),
+                                      ])
+                                : undefined
+                        }
                         value={images}
                         onChange={setImages}
                         onError={setError}
@@ -712,6 +728,7 @@ function AnimeEditor({ target: initialTarget, isModerator, submission, initialAn
                                 setValue={setDraft}
                                 withResources
                                 withImages
+                                canDeletePublishedImages={isModerator}
                                 canDeletePublishedResources={isModerator}
                             />
                         )}
