@@ -114,29 +114,29 @@ export default function DocumentPage({ page: pageFragment, source, headings }: D
                 <TableOfContents headings={headings} />
             </StyledGrid>
             {(showOverview || previous || next) && (
-                <StyledPageNavigation aria-label="Page navigation">
+                <StyledPageNavigation>
                     {showOverview && (
                         <ArrowLink href={slug.startsWith("wiki/") ? "/wiki" : "/blog"}>
-                            <Icon icon={faArrowLeft} color="text-disabled" aria-hidden />
+                            <Icon icon={faArrowLeft} color="text-disabled" />
                             <Text link color="text-disabled">
                                 Back to overview
                             </Text>
                         </ArrowLink>
                     )}
                     {previous && (
-                        <ArrowLink href={`/${previous.slug}`} rel="prev">
-                            <Icon icon={faArrowLeft} color="text-disabled" aria-hidden />
+                        <ArrowLink href={`/${previous.slug}`}>
+                            <Icon icon={faArrowLeft} color="text-disabled" />
                             <Text link color="text-disabled">
                                 Previous
                             </Text>
                         </ArrowLink>
                     )}
                     {next && (
-                        <ArrowLink href={`/${next.slug}`} rel="next" style={{ marginInlineStart: "auto" }}>
+                        <ArrowLink href={`/${next.slug}`} style={{ marginInlineStart: "auto" }}>
                             <Text link color="text-disabled">
                                 Next
                             </Text>
-                            <Icon icon={faArrowRight} color="text-disabled" aria-hidden />
+                            <Icon icon={faArrowRight} color="text-disabled" />
                         </ArrowLink>
                     )}
                 </StyledPageNavigation>
