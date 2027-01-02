@@ -83,6 +83,13 @@ const SUBMISSION_REVIEW_PAGE_QUERY = graphql(`
                 ...AnimeSummaryCardAnime
                 id
                 slug
+                themes {
+                    id
+                    slug
+                    song {
+                        id
+                    }
+                }
                 year
                 season
                 format
@@ -975,15 +982,15 @@ function SubmissionReview({ id, userId, canModerate }: SubmissionReviewProps) {
                         onSaved={refetch}
                         onDeleted={refetch}
                         extraSections={
-                            submission.images.length
+                            plan.images.length
                                 ? [
                                       {
                                           key: "images",
                                           label: "Images",
-                                          count: submission.images.length,
+                                          count: plan.images.length,
                                           content: (
                                               <SubmissionImageEditor
-                                                  submission={submission}
+                                                  images={plan.images}
                                                   animeId={isAnime ? plan.root.publishedId : undefined}
                                                   readOnly={!canReview}
                                                   canRemove={canEdit}

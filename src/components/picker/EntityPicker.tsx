@@ -67,6 +67,7 @@ interface EntityPickerProps<T> {
     search: (term: string) => Promise<Array<T>>;
     describe: (value: T) => string;
     renderCard?: (value: T) => ReactNode;
+    wrapSelectedCard?: (card: ReactNode) => ReactNode;
     getKey: (value: T) => string | number;
     initialValue?: () => T;
     renderFields?: EntityCreateModalProps<T>["renderFields"];
@@ -89,6 +90,7 @@ export function EntityPicker<T>({
     search,
     describe,
     renderCard,
+    wrapSelectedCard,
     getKey,
     initialValue,
     renderFields,
@@ -128,6 +130,20 @@ export function EntityPicker<T>({
         onChange(item);
         close();
     };
+
+    const selectedCard = value ? (
+        renderCard ? (
+            renderCard(value)
+        ) : (
+            <Text>{describe(value)}</Text>
+        )
+    ) : (
+        <StyledEmptyValue>
+            <Text color="text-muted" variant="small">
+                No {label.toLowerCase()} selected
+            </Text>
+        </StyledEmptyValue>
+    );
 
     return (
         <StyledPicker>
@@ -212,19 +228,7 @@ export function EntityPicker<T>({
                     </StyledActions>
                 )}
             </StyledPickerHeader>
-            {value ? (
-                renderCard ? (
-                    renderCard(value)
-                ) : (
-                    <Text>{describe(value)}</Text>
-                )
-            ) : (
-                <StyledEmptyValue>
-                    <Text color="text-muted" variant="small">
-                        No {label.toLowerCase()} selected
-                    </Text>
-                </StyledEmptyValue>
-            )}
+            {wrapSelectedCard ? wrapSelectedCard(selectedCard) : selectedCard}
             {editError && <Text role="alert">{editError}</Text>}
             {!readOnly && modal === "search" && (
                 <EntitySearchModal

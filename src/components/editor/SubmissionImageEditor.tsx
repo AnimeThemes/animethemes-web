@@ -14,7 +14,7 @@ import { graphql } from "@/graphql/generated";
 import type { ImageableType } from "@/graphql/generated/graphql";
 import { deleteSubmissionChange, reviewSubmissionChange } from "@/lib/client/content";
 import { getErrorMessage } from "@/utils/errorHandling";
-import type { ReviewSubmission } from "@/utils/submissionReview";
+import type { ReviewImageChange } from "@/utils/submissionReview";
 
 const PUBLISH_IMAGE_SUBMISSION_MUTATION = graphql(`
     mutation PublishImageSubmission($input: PublishImageSubmissionInput!) {
@@ -37,15 +37,13 @@ const StyledPreview = styled.img`
     border-radius: 6px;
 `;
 
-type ImageChange = ReviewSubmission["images"][number];
-
 interface ImageTarget {
     label: string;
     entity?: ImageableType;
     blockedReason?: string;
 }
 
-function resolveTarget(change: ImageChange, animeId?: number): ImageTarget {
+function resolveTarget(change: ReviewImageChange, animeId?: number): ImageTarget {
     const { artistSubmission, studioSubmission } = change;
     const artist = change.artist ?? change.artistChange?.artist;
     const studio = change.studio ?? change.studioChange?.studio;
@@ -78,7 +76,7 @@ function ImageReviewItem({
     canRemove,
     onPublished,
 }: {
-    change: ImageChange;
+    change: ReviewImageChange;
     target: ImageTarget;
     readOnly: boolean;
     canRemove: boolean;
@@ -132,6 +130,51 @@ function ImageReviewItem({
         }
     }
 
+    function renderActions() {
+        if (change.status !== "PENDING" && (readOnly || !rejected)) {
+            return <SubmissionStatusBadge status={change.status} />;
+        }
+
+        if (canRemove) {
+            return (
+                <Button type="button" variant="silent" disabled={removing} onClick={() => void handleRemove()}>
+                    <Busy isBusy={removing}>Remove</Busy>
+                </Button>
+            );
+        }
+
+        if (readOnly) {
+            return <SubmissionStatusBadge status={change.status} />;
+        }
+
+        return (
+            <>
+                {rejected && <SubmissionStatusBadge status={change.status} />}
+                <Button
+                    type="button"
+                    variant="primary"
+                    disabled={loading || removing || rejected || !draft || !target.entity}
+                    onClick={() => void handlePublish()}
+                >
+                    <Busy isBusy={loading}>Publish</Busy>
+                </Button>
+                <Button
+                    type="button"
+                    variant="silent"
+                    disabled={loading || removing}
+                    onClick={() => void handleReview()}
+                >
+                    <Busy isBusy={removing}>{rejected ? "Undo rejection" : "Reject"}</Busy>
+                </Button>
+                {target.blockedReason && (
+                    <Text variant="small" color="text-muted">
+                        {target.blockedReason}
+                    </Text>
+                )}
+            </>
+        );
+    }
+
     return (
         <Column style={{ "--gap": "8px" }}>
             {link ? (
@@ -142,40 +185,7 @@ function ImageReviewItem({
             <Text variant="small" wrapAnywhere>
                 {target.label}
             </Text>
-            {change.status !== "PENDING" && (readOnly || change.status !== "REJECTED") ? (
-                <SubmissionStatusBadge status={change.status} />
-            ) : canRemove ? (
-                <Button type="button" variant="silent" disabled={removing} onClick={() => void handleRemove()}>
-                    <Busy isBusy={removing}>Remove</Busy>
-                </Button>
-            ) : readOnly ? (
-                <SubmissionStatusBadge status={change.status} />
-            ) : (
-                <>
-                    {rejected && <SubmissionStatusBadge status={change.status} />}
-                    <Button
-                        type="button"
-                        variant="primary"
-                        disabled={loading || removing || rejected || !draft || !target.entity}
-                        onClick={() => void handlePublish()}
-                    >
-                        <Busy isBusy={loading}>Publish</Busy>
-                    </Button>
-                    <Button
-                        type="button"
-                        variant="silent"
-                        disabled={loading || removing}
-                        onClick={() => void handleReview()}
-                    >
-                        <Busy isBusy={removing}>{rejected ? "Undo rejection" : "Reject"}</Busy>
-                    </Button>
-                    {target.blockedReason && (
-                        <Text variant="small" color="text-muted">
-                            {target.blockedReason}
-                        </Text>
-                    )}
-                </>
-            )}
+            {renderActions()}
             {error && (
                 <Text role="alert" variant="small" color="text-warning">
                     {error}
@@ -186,7 +196,7 @@ function ImageReviewItem({
 }
 
 interface SubmissionImageReviewProps {
-    submission: ReviewSubmission;
+    images: Array<ReviewImageChange>;
     animeId?: number;
     readOnly: boolean;
     canRemove?: boolean;
@@ -194,13 +204,13 @@ interface SubmissionImageReviewProps {
 }
 
 export function SubmissionImageEditor({
-    submission,
+    images,
     animeId,
     readOnly,
     canRemove = false,
     onPublished,
 }: SubmissionImageReviewProps) {
-    if (!submission.images.length) return null;
+    if (!images.length) return null;
 
     return (
         <Column style={{ "--gap": "12px" }}>
@@ -208,7 +218,7 @@ export function SubmissionImageEditor({
                 The small cover is generated when the image is published.
             </Text>
             <StyledImageGrid>
-                {submission.images.map((change) => (
+                {images.map((change) => (
                     <ImageReviewItem
                         key={change.id}
                         change={change}

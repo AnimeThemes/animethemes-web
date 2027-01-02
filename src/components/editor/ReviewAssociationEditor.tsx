@@ -8,7 +8,7 @@ import { Button } from "@/components/button/Button";
 import { StudioSummaryCard } from "@/components/card/StudioSummaryCard";
 import { SummaryCard } from "@/components/card/SummaryCard";
 import { EntityCreateModal } from "@/components/dialog/EntityCreateModal";
-import { ReviewRecordEditor } from "@/components/editor/ReviewRecordEditor";
+import { ReviewPanelButton, ReviewRecordEditor } from "@/components/editor/ReviewRecordEditor";
 import { ReviewRecordForm } from "@/components/form/ReviewRecordForm";
 import { Icon } from "@/components/icon/Icon";
 import { ReviewRecordGroup } from "@/components/layout/ReviewRecordGroup";
@@ -176,6 +176,9 @@ function ExistingAssociation({ kind, link: record, ...props }: ExistingAssociati
         <Column style={{ "--gap": "8px" }}>
             <StyledCardRow $wrap>
                 <AssociationCard kind={kind} choice={choice ?? { label: "Unknown entity" }} draft={!!choice?.draft} />
+                {record.panels?.studioId && (
+                    <ReviewPanelButton panel={record.panels.studioId} label="Review studio" {...props} />
+                )}
                 <LinkAction kind={kind} link={link} ready readOnly={props.readOnly} />
                 <RejectAction record={record} changes={[link]} />
             </StyledCardRow>
@@ -211,12 +214,11 @@ function DraftAssociation({ kind, link: linkRecord, draft, ...props }: DraftAsso
     const hint = entity.waitingReason || (!entitySaved ? "Save the draft before attaching it." : link.waitingReason);
     const error = entity.error || link.error;
 
-    const statusLabel =
-        draft.status && draft.status !== "PENDING"
-            ? submissionStatusLabels[draft.status]
-            : published
-              ? "Existing record"
-              : "Draft";
+    let statusLabel = published ? "Existing record" : "Draft";
+
+    if (draft.status && draft.status !== "PENDING") {
+        statusLabel = submissionStatusLabels[draft.status];
+    }
 
     return (
         <Column style={{ "--gap": "12px" }}>
