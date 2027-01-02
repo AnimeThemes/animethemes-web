@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { ArtistSummaryCard } from "@/components/card/ArtistSummaryCard";
 import { getSongSummaryTitle, SongSummaryCard } from "@/components/card/SongSummaryCard";
 import { StudioSummaryCard } from "@/components/card/StudioSummaryCard";
@@ -48,9 +50,16 @@ interface ReviewEntityPickerProps {
     value: ReviewEntityChoice | null;
     onChange: (value: ReviewEntityChoice | null) => void;
     readOnly?: boolean;
+    wrapSelectedCard?: (card: ReactNode) => ReactNode;
 }
 
-export function ReviewEntityPicker({ field, value, onChange, readOnly = false }: ReviewEntityPickerProps) {
+export function ReviewEntityPicker({
+    field,
+    value,
+    onChange,
+    readOnly = false,
+    wrapSelectedCard,
+}: ReviewEntityPickerProps) {
     function renderCard(item: ReviewEntityChoice) {
         if (item.song) return <SongSummaryCard song={item.song} />;
         if (item.artist) return <ArtistSummaryCard artist={item.artist} />;
@@ -75,6 +84,7 @@ export function ReviewEntityPicker({ field, value, onChange, readOnly = false }:
             getKey={(item) => item.id}
             describe={(item) => item.label}
             renderCard={renderCard}
+            wrapSelectedCard={wrapSelectedCard}
         />
     );
 }

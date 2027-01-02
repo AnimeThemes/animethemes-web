@@ -3,6 +3,7 @@ import type { SONG_SUMMARY_CARD_SONG } from "@/components/card/SongSummaryCard";
 import type { STUDIO_SUMMARY_CARD_STUDIO } from "@/components/card/StudioSummaryCard";
 import type { FragmentType } from "@/graphql/generated";
 import type { SubmissionChangeStatus, SubmissionReviewQuery, SubmissionType } from "@/graphql/generated/graphql";
+import { groupReviewPanels } from "@/utils/reviewPanels";
 
 export type ReviewSubmission = NonNullable<SubmissionReviewQuery["submission"]>;
 
@@ -73,12 +74,25 @@ export interface ReviewRecord {
     status?: SubmissionChangeStatus;
     review?: { id: number };
     root?: boolean;
+    panels?: Record<string, ReviewPanel>;
+}
+
+export type ReviewImageChange = ReviewSubmission["images"][number];
+
+export interface ReviewPanel {
+    key: string;
+    kind: "song" | "artist" | "studio";
+    title: string;
+    draft: boolean;
+    records: Array<ReviewRecord>;
+    images: Array<ReviewImageChange>;
 }
 
 export interface ReviewBlock {
     key: string;
     title?: string;
     records: Array<ReviewRecord>;
+    panels?: Array<ReviewPanel>;
 }
 
 export interface ReviewGroup {
@@ -96,6 +110,7 @@ export interface ReviewSection {
 export interface SubmissionReviewPlan {
     root: ReviewRecord;
     sections: Array<ReviewSection>;
+    images: Array<ReviewImageChange>;
 }
 
 interface ReviewLayout {
@@ -145,7 +160,7 @@ type ThemeChange = ReviewSubmission["themes"][number];
 type ResourceChange = ReviewSubmission["resources"][number];
 type ArtistReference = { id: number; slug?: string | null; name: { main: string | null } };
 type Change = { id: number; status: SubmissionChangeStatus; parentId?: number | null };
-type Placement = [section: string, group: string];
+export type Placement = [section: string, group: string];
 
 export function initialValue(field: ReviewField): ReviewValue {
     return field.resolvedValue !== undefined ? field.resolvedValue : (field.proposed ?? field.current);
@@ -451,9 +466,21 @@ export function buildSubmissionReview(submission: ReviewSubmission): SubmissionR
         );
     }
 
+    const themeChanges = new Map<number, number>();
+    const draftThemeChanges = new Map<number, number>();
+
     for (const edge of submission.themes) {
         const { theme } = edge;
+
         const draft = edge.themeSubmission;
+
+        if (theme) {
+            themeChanges.set(theme.id, edge.id);
+        }
+        if (draft) {
+            draftThemeChanges.set(draft.id, edge.id);
+        }
+
         const group = named(edge.groupChange?.group);
         const record: ReviewRecord = {
             key: `theme:${edge.id}`,
@@ -500,11 +527,22 @@ export function buildSubmissionReview(submission: ReviewSubmission): SubmissionR
         add(record, ["themes", "Themes"]);
     }
 
-    function themeContext(edge: Change & { theme?: { id: number; slug: string | null } | null }) {
-        const parent = parentOf(edge);
+    function themeContext(
+        edge: Change & {
+            theme?: { id: number; slug: string | null } | null;
+            themeSubmission?: { id: number } | null;
+        },
+    ) {
+        const parentId =
+            edge.parentId ??
+            (edge.theme && themeChanges.get(edge.theme.id)) ??
+            (edge.themeSubmission && draftThemeChanges.get(edge.themeSubmission.id));
+
+        const parent = parentId != null ? byChange.get(parentId) : undefined;
         const themeId = edge.theme?.id ?? parent?.publishedId;
 
         return {
+            parentId,
             themeId,
             subtitle: parent ? undefined : `Theme · ${edge.theme?.slug || "Unknown"}`,
             blockedReason: waitForAnime ?? (themeId === undefined ? "Save the theme first." : undefined),
@@ -537,7 +575,7 @@ export function buildSubmissionReview(submission: ReviewSubmission): SubmissionR
             record.createInput = { themeId: context.themeId };
         }
 
-        add(record, ["themes", "Entries"], edge.parentId);
+        add(record, ["themes", "Entries"], context.parentId);
     }
 
     for (const edge of submission.themeStaffs) {
@@ -574,7 +612,7 @@ export function buildSubmissionReview(submission: ReviewSubmission): SubmissionR
             record.createInput = { themeId: context.themeId };
         }
 
-        add(record, ["themes", "Theme staff"], edge.parentId);
+        add(record, ["themes", "Theme staff"], context.parentId);
     }
 
     for (const edge of submission.songStaffs) {
@@ -809,13 +847,23 @@ export function buildSubmissionReview(submission: ReviewSubmission): SubmissionR
             record.createInput = { entity: { [ownerKind]: ownerId } };
         }
 
-        add(record, ownerKind === "artist" ? layout.artistExtras : RESOURCE_PLACEMENTS[ownerKind], edge.parentId);
+        const parentId =
+            edge.parentId ?? (ownerKind === "entry" && entry ? themeChanges.get(entry.theme.id) : undefined);
+
+        add(record, ownerKind === "artist" ? layout.artistExtras : RESOURCE_PLACEMENTS[ownerKind], parentId);
     }
 
-    const blocks = new Map<string, { placement: Placement; block: ReviewBlock }>();
+    const related = groupReviewPanels(submission, root, byChange);
+
+    const blocks = new Map<string, { placement: Placement; block: ReviewBlock }>(
+        related.blocks.map(({ block, placement }) => [block.key, { block, placement }]),
+    );
+
     const owners = new Map<ReviewRecord, ReviewRecord>();
 
     for (const { record, parentId, placement } of placed) {
+        if (related.moved.has(record.key)) continue;
+
         const parent = parentId ? byChange.get(parentId) : undefined;
         const owner = parent ? (owners.get(parent) ?? parent) : record;
 
@@ -837,14 +885,36 @@ export function buildSubmissionReview(submission: ReviewSubmission): SubmissionR
                         .map(({ block }) => block),
                 }))
                 .filter((group) => group.blocks.length > 0);
-            const count = sectionGroups.reduce(
-                (total, group) => total + group.blocks.reduce((sum, block) => sum + block.records.length, 0),
-                0,
-            );
 
-            return { key, label, groups: sectionGroups, count };
+            const changes = new Set<string>();
+            const panels = new Set<string>();
+
+            function countChanges(records: Array<ReviewRecord>, relatedPanels: Array<ReviewPanel> = []) {
+                for (const record of records) {
+                    changes.add(record.key);
+                    countChanges([], Object.values(record.panels ?? {}));
+                }
+
+                for (const panel of relatedPanels) {
+                    if (panels.has(panel.key)) {
+                        continue;
+                    }
+
+                    panels.add(panel.key);
+                    panel.images.forEach((image) => changes.add(`image:${image.id}`));
+                    countChanges(panel.records);
+                }
+            }
+
+            for (const group of sectionGroups) {
+                for (const block of group.blocks) {
+                    countChanges(block.records, block.panels);
+                }
+            }
+
+            return { key, label, groups: sectionGroups, count: changes.size };
         })
         .filter((section) => section.groups.length > 0);
 
-    return { root, sections };
+    return { root, sections, images: related.images };
 }

@@ -6,46 +6,25 @@ import { faArrowLeft, faArrowRight } from "@fortawesome/free-solid-svg-icons";
 import { Column, Row } from "@/components/box/Flex";
 import { Button } from "@/components/button/Button";
 import { ReviewAssociationEditor } from "@/components/editor/ReviewAssociationEditor";
-import { ReviewRecordEditor } from "@/components/editor/ReviewRecordEditor";
+import { ReviewPanelButton, ReviewRecordEditor } from "@/components/editor/ReviewRecordEditor";
 import { Icon } from "@/components/icon/Icon";
 import { ReviewRecordGroup } from "@/components/layout/ReviewRecordGroup";
+import { ReviewSectionNavigation, ReviewSections } from "@/components/switcher/ReviewSectionNavigation";
 import { Text } from "@/components/text/Text";
 import type { ReviewSaveProps } from "@/hooks/useReviewRecord";
-import theme from "@/theme";
-import type { ReviewBlock, ReviewSection, SubmissionReviewPlan } from "@/utils/submissionReview";
-
-const StyledSectionNavigation = styled.nav`
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
-    gap: 8px;
-`;
-
-const StyledSectionButton = styled.button<{ $active: boolean }>`
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: center;
-    gap: 4px;
-    padding: 12px;
-    border: 1px solid
-        ${({ $active }) =>
-            $active ? theme.colors["text-primary"] : `color-mix(in srgb, ${theme.colors.text} 15%, transparent)`};
-    border-radius: 6px;
-    background: ${({ $active }) => ($active ? theme.colors["solid-on-card"] : "transparent")};
-    color: ${theme.colors.text};
-    text-align: left;
-    cursor: pointer;
-
-    &:hover {
-        border-color: ${theme.colors["text-primary"]};
-    }
-`;
+import type { ReviewBlock, ReviewRecord, ReviewSection, SubmissionReviewPlan } from "@/utils/submissionReview";
 
 const StyledSectionPanel = styled(Column)`
     --gap: 20px;
 
     &[hidden] {
         display: none;
+    }
+`;
+
+const StyledThemeReview = styled(ReviewRecordGroup)`
+    > nav {
+        padding: 16px 20px;
     }
 `;
 
@@ -95,24 +74,13 @@ export function ReviewContentEditor({ plan, extraSections = [], ...props }: Revi
 
     return (
         <Column style={{ "--gap": "20px" }}>
-            <StyledSectionNavigation ref={navigation} aria-label="Review sections">
-                {sections.map((section, index) => (
-                    <StyledSectionButton
-                        key={section.key}
-                        type="button"
-                        $active={index === activeIndex}
-                        aria-current={index === activeIndex ? "step" : undefined}
-                        onClick={() => selectSection(section.key)}
-                    >
-                        <Text weight="600">
-                            {index + 1}. {section.label}
-                        </Text>
-                        <Text variant="small" color="text-muted">
-                            {section.count} {section.count === 1 ? "record" : "records"}
-                        </Text>
-                    </StyledSectionButton>
-                ))}
-            </StyledSectionNavigation>
+            <ReviewSectionNavigation
+                ref={navigation}
+                label="Review sections"
+                sections={sections}
+                activeKey={sections[activeIndex]?.key}
+                onSelect={selectSection}
+            />
             {rootUnsaved && activeIndex !== 0 && (
                 <Row $wrap style={{ "--align-items": "center", "--justify-content": "space-between", "--gap": "8px" }}>
                     <Text color="text-warning">Save the anime first to unlock the remaining records.</Text>
@@ -174,6 +142,12 @@ interface ReviewBlockEditorProps extends ReviewSaveProps {
 }
 
 function ReviewBlockEditor({ block, ...props }: ReviewBlockEditorProps) {
+    const theme = block.records.find((record) => record.kind === "theme");
+
+    if (theme) {
+        return <ReviewThemeEditor block={block} theme={theme} {...props} />;
+    }
+
     return (
         <ReviewRecordGroup>
             {block.title && (
@@ -184,6 +158,46 @@ function ReviewBlockEditor({ block, ...props }: ReviewBlockEditorProps) {
             {block.records.map((record) => (
                 <ReviewRecordEditor key={record.key} record={record} {...props} />
             ))}
+            {block.panels?.map((panel) => (
+                <Column key={panel.key} style={{ padding: "16px 20px" }}>
+                    <ReviewPanelButton panel={panel} {...props} />
+                </Column>
+            ))}
         </ReviewRecordGroup>
+    );
+}
+
+function ReviewThemeEditor({ block, theme, ...props }: ReviewBlockEditorProps & { theme: ReviewRecord }) {
+    const entries = block.records.filter(({ kind }) => kind === "entry" || kind === "resource");
+    const staff = block.records.filter(({ kind }) => kind === "themeStaff");
+    const general = block.records.filter((record) => !entries.includes(record) && !staff.includes(record));
+    const tabs = [
+        { key: "general", label: "General", records: general },
+        { key: "entries", label: "Entries", records: entries },
+        { key: "staff", label: "Staff", records: staff },
+    ];
+
+    const sections = tabs
+        .filter(({ records }) => records.length > 0)
+        .map(({ key, label, records }) => ({
+            key,
+            label,
+            count: records.length,
+            content: (
+                <ReviewRecordGroup as="div" style={{ border: 0 }}>
+                    {records.map((record) => (
+                        <ReviewRecordEditor key={record.key} record={record} showTitle={record !== theme} {...props} />
+                    ))}
+                </ReviewRecordGroup>
+            ),
+        }));
+
+    return (
+        <StyledThemeReview>
+            <Text block weight="bold" style={{ padding: "16px 20px" }}>
+                {theme.title}
+            </Text>
+            <ReviewSections sections={sections} label={`${theme.title} review sections`} />
+        </StyledThemeReview>
     );
 }
