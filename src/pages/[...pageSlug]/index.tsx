@@ -1,10 +1,9 @@
 import styled from "styled-components";
 import type { GetStaticPaths, GetStaticProps } from "next";
 import Link from "next/link";
-import { useRouter } from "next/router";
 import type { MDXRemoteSerializeResult } from "next-mdx-remote";
 
-import { faArrowLeft } from "@fortawesome/free-solid-svg-icons";
+import { faArrowLeft, faArrowRight } from "@fortawesome/free-solid-svg-icons";
 import type { ParsedUrlQuery } from "querystring";
 
 import { Icon } from "@/components/icon/Icon";
@@ -46,11 +45,26 @@ const ArrowLink = styled(Link)`
     gap: 8px;
 `;
 
+const StyledPageNavigation = styled.nav`
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+`;
+
 export const DOCUMENT_PAGE_PAGE = graphql(`
     fragment DocumentPagePage on Page {
         id
         name
+        slug
         createdAt
+        previous {
+            id
+            slug
+        }
+        next {
+            id
+            slug
+        }
     }
 `);
 
@@ -88,9 +102,8 @@ export default function DocumentPage({ page: pageFragment, source, headings }: D
     const page = getFragmentData(DOCUMENT_PAGE_PAGE, pageFragment);
     const author = typeof source.frontmatter?.author === "string" ? source.frontmatter.author : undefined;
 
-    const router = useRouter();
-    const isWiki = router.asPath.startsWith("/wiki");
-    const isOverview = router.asPath === "/wiki";
+    const { slug, previous, next } = page;
+    const showOverview = !previous && slug !== "wiki";
 
     return (
         <>
@@ -100,13 +113,33 @@ export default function DocumentPage({ page: pageFragment, source, headings }: D
                 <Markdown source={source} />
                 <TableOfContents headings={headings} />
             </StyledGrid>
-            {!isOverview && (
-                <ArrowLink href={isWiki ? "/wiki" : "/blog"}>
-                    <Icon icon={faArrowLeft} color="text-disabled" />
-                    <Text link color="text-disabled">
-                        Back to overview
-                    </Text>
-                </ArrowLink>
+            {(showOverview || previous || next) && (
+                <StyledPageNavigation aria-label="Page navigation">
+                    {showOverview && (
+                        <ArrowLink href={slug.startsWith("wiki/") ? "/wiki" : "/blog"}>
+                            <Icon icon={faArrowLeft} color="text-disabled" aria-hidden />
+                            <Text link color="text-disabled">
+                                Back to overview
+                            </Text>
+                        </ArrowLink>
+                    )}
+                    {previous && (
+                        <ArrowLink href={`/${previous.slug}`} rel="prev">
+                            <Icon icon={faArrowLeft} color="text-disabled" aria-hidden />
+                            <Text link color="text-disabled">
+                                Previous
+                            </Text>
+                        </ArrowLink>
+                    )}
+                    {next && (
+                        <ArrowLink href={`/${next.slug}`} rel="next" style={{ marginInlineStart: "auto" }}>
+                            <Text link color="text-disabled">
+                                Next
+                            </Text>
+                            <Icon icon={faArrowRight} color="text-disabled" aria-hidden />
+                        </ArrowLink>
+                    )}
+                </StyledPageNavigation>
             )}
         </>
     );
